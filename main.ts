@@ -19,6 +19,7 @@ const primaryText = "#fff6f3"
 const mutedColor = "#d4becd"
 const accentText = "#e4b6dc"
 const gutter = 20
+const surfaceRadius = 20
 const transition = { transition: "none" } as const
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
@@ -29,7 +30,7 @@ function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap
   return UIButton(content)
     .named(name)
     .style({ bgColor: accent ? accentColor : surfaceColor, px: 16, py: 12,
-      minHeight: accent ? 56 : 48, minWidth: 0, justifyContent: "flex-start", alignItems: "center", borderRadius: 14,
+      minHeight: accent ? 56 : 48, minWidth: 0, justifyContent: "flex-start", alignItems: "center", borderRadius: surfaceRadius,
       $pressed: { bgColor: accent ? accentPressed : surfacePressed, opacity: 0.86 } })
     .onClick(onTap)
 }
@@ -90,7 +91,7 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
     UIScrollable(content).style({ flexGrow: name === "home" ? 0 : 1, flexShrink: 1,
       px: gutter, pt: name === "home" ? 8 : 12, pb: name === "home" ? 2 : 16 }).named("page-scroll"),
     ...footer
-  ).style({ bgColor: pageColor, justifyContent: name === "home" ? "center" : "flex-start",
+  ).style({ bgColor: pageColor, justifyContent: "flex-start",
     pt: name === "home" ? "safe-top" : "comfort-top",
     pb: name === "home" ? "safe-bottom" : "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name)
@@ -127,7 +128,7 @@ function draftExitDialog(label: string, name: string, onDiscard: () => void) {
       dialog.hide()
       onDiscard()
     })
-  ).style({ left: 20, right: 20, p: 18, gap: 12, borderRadius: 16, bgColor: surfaceColor })
+  ).style({ left: 20, right: 20, p: 18, gap: 12, borderRadius: 24, bgColor: surfaceColor })
     .transition({ duration: 0, opacity: 0 })
   return dialog
 }
@@ -161,7 +162,7 @@ function draftField(name: string, placeholder: string, value: string, update: (t
   const message = signal("")
   const input = UITextArea().style({
     minHeight: 92, maxHeight: 168, px: 12, py: 12, fontSize: 19,
-    bgColor: surfaceColor, color: "#ffffff", borderRadius: 8,
+    bgColor: surfaceColor, color: "#ffffff", borderRadius: surfaceRadius,
     placeholder, placeholderColor: mutedColor, keyboardShrink: true,
     $focused: { bgColor: "#392939" },
   }).named(name)
@@ -244,7 +245,7 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
   Router.replace(page("confirmation", UIColumn(
     heading(hasRevisedPosition(completed) ? "Ты изменил позицию" : "Ты остался при своём выборе"),
     textBlock("Итоговая позиция · " + positionLabel(completed.finalPosition),
-      positionText(dilemma, completed.finalPosition)).style({ bgColor: surfaceColor, p: 16, borderRadius: 14 }),
+      positionText(dilemma, completed.finalPosition)).style({ bgColor: surfaceColor, p: 16, borderRadius: surfaceRadius }),
     UIColumn(() => {
       const status = result.value
       if (status.outcome === "invalid") {
@@ -483,7 +484,7 @@ function openMirror() {
         .style({ color: "#ffffff", fontSize: 17, fontWeight: 700 }),
       UIText(() => "Пересмотров позиции: " + profile.value.revisions)
         .style({ color: mutedColor, fontSize: 16 })
-    ).style({ gap: 5, p: 14, borderRadius: 10, bgColor: surfaceColor }),
+    ).style({ gap: 5, p: 14, borderRadius: surfaceRadius, bgColor: surfaceColor }),
     action("История", "open-history", openHistory),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     UIColumn(() => mirrorObservations(profile.value)
@@ -529,7 +530,7 @@ function openDilemma(category?: Category) {
 function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
   const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: 18 }))
     .style({ width: 32, height: 32, flexShrink: 0, justifyContent: "center", alignItems: "center",
-      bgColor: surfacePressed, borderRadius: 10 })
+      bgColor: surfacePressed, borderRadius: 12 })
   const description = body(positionText(dilemma, position)).style({
     width: 0, flexGrow: 1, flexShrink: 1, flexBase: 0, minWidth: 0 })
   const row = UIRow(letter, description).style({ width: "100%", gap: 10, alignItems: "center" })
@@ -735,6 +736,7 @@ const statisticsButton = action("Моя статистика", "open-mirror", op
 Router.init(page("home", UIColumn(
   UIImage(asset("./assets/home-glow.jpg")).style({
     position: "absolute", top: 0, right: 0, left: 0, height: 400, objectFit: "fill",
+    borderRadius: 24, overflow: "hidden",
   }),
   UIColumn(
     heading("PARADOX").style({ color: "#efc4e5", fontSize: 20, letterSpacing: 3 }),
