@@ -133,3 +133,18 @@
 | `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
 | `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
 | `node tests/stage7-restart.mjs .lecodes/visual-after.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозная проверка восстановления, истории, черновиков и навигации прошла на обоих профилях. |
+
+## Повторный ответ
+
+- [x] Подключить «Ответить снова» в деталях обычной и популярной дилеммы из списков и хронологии. После сохранения открывать сравнение для того же вопроса.
+- [x] Проверить чистые поля, отмену выхода с черновиком и выход без записи, новые ID и дату, двойное нажатие, прежние и новые полные ответы с датами, обновление списков и счётчики. Проверено сравнение после сохранения как из двух основных списков, так и из хронологии в обоих режимах.
+- [ ] **Физический телефон.** Повторные прохождения проверены в headless. Прогон на устройстве не проводился.
+
+| Команда | Результат |
+| --- | --- |
+| `node --test tests/*.test.mjs` | 38 тестов прошли. |
+| `node .lecodes/tools/node_modules/typescript/bin/tsc -p tsconfig.json` | Проверка типов прошла. |
+| `lecodes compile -o .lecodes/repeat-answers-app.js` | Сборка на CLI/SDK 2.0.3 прошла. |
+| `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
+| `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
+| `node tests/stage7-restart.mjs .lecodes/repeat-answers-app.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозной сценарий с повторными ответами прошёл на обоих профилях. |
