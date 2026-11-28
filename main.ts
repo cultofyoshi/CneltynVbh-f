@@ -5,7 +5,7 @@ import { buildPersonalityProfile, mirrorObservations } from "./src/personalityPr
 import { newestPassages, reasoningPreview } from "./src/history"
 import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
 import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
-import { categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
+import { categoryDescriptions, categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
@@ -121,6 +121,8 @@ function draftExitDialog(label: string, name: string, onDiscard: () => void) {
 
 const leaveDraftDialog = draftExitDialog("Выйти на главную", "discard-and-go-home", goHome)
 const returnToRecordDialog = draftExitDialog("Вернуться к записи", "discard-and-return", () => Router.pop(-1, transition))
+const returnToCategoriesDialog = draftExitDialog("Вернуться к категориям", "discard-and-return-to-categories",
+  () => Router.pop(-1, transition))
 
 function leaveRepeat(hasDraft: boolean) {
   if (hasDraft) returnToRecordDialog.show()
@@ -310,7 +312,7 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
     UIColumn(() => confirming.value ? [] : [
       action("Ответить снова", "answer-again", () => {
         const repeat = repeatAttempt({ kind: "dilemma", item: dilemma }, fromTimeline)
-        startDilemma(dilemma, repeat)
+        startDilemma(dilemma, { repeat })
       }, true),
     ]),
     action(fromTimeline ? "К попыткам" : "К истории", "back-to-history", goBack)
@@ -502,12 +504,20 @@ function openCounterargument(dilemma: Dilemma, position: Position, session: Pass
 }
 
 function openDilemma(category?: Category) {
-  startDilemma(pickDilemma(Math.random(), category))
+  startDilemma(pickDilemma(Math.random(), category), category ? { fromCategories: true } : {})
 }
 
-function startDilemma(dilemma: Dilemma, repeat?: RepeatAttempt) {
+function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
+  repeat?: RepeatAttempt
+  fromCategories?: boolean
+}) {
   const session: PassageFlow = Object.assign(createReflectionSession(dilemma), { repeat })
-  const leave = () => leaveRepeat(hasPassageDraft(session))
+  function leave() {
+    const hasDraft = hasPassageDraft(session)
+    if (repeat) leaveRepeat(hasDraft)
+    else if (hasDraft) returnToCategoriesDialog.show()
+    else Router.pop(-1, transition)
+  }
   function pick(position: Position) {
     session.chooseInitial(position)
     openCounterargument(dilemma, position, session)
@@ -518,10 +528,21 @@ function startDilemma(dilemma: Dilemma, repeat?: RepeatAttempt) {
     body(dilemma.question),
     action("А. " + dilemma.positionA, "choose-A", () => pick("A")),
     action("Б. " + dilemma.positionB, "choose-B", () => pick("B")),
-    ...(repeat ? [action("К записи", "back-to-answer-record", leave)] : [])
+    ...(repeat ? [action("К записи", "back-to-answer-record", leave)] : []),
+    ...(fromCategories ? [action("К категориям", "back-to-categories", leave)] : [])
   ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) })
-  if (repeat) screen.onBack(leave)
+  if (repeat || fromCategories) screen.onBack(leave)
   Router.push(screen, transition)
+}
+
+function openCategories() {
+  Router.push(page("categories", UIColumn(
+    heading("Категории"),
+    ...categories.map(category => action(
+      infoCard(categoryTitles[category], caption(categoryDescriptions[category])),
+      "open-" + category, () => openDilemma(category)
+    ).style({ py: 9 }))
+  ).style({ gap: 8 })), transition)
 }
 
 function openClassicAnswers() {
@@ -667,33 +688,22 @@ function openClassics() {
   ).style({ gap: 14 })), transition)
 }
 
-const statisticsButton = UIButton(
-  UIRow(...[9, 15, 21].map(height =>
-    UIColumn().style({ width: 5, height, borderRadius: 2, bgColor: "#ffffff" })
-  )).style({ gap: 4, alignItems: "flex-end" })
-).named("open-mirror").style({
-  width: 52, height: 52, borderRadius: 26, bgColor: accentColor,
-  justifyContent: "center", alignItems: "center",
-  $pressed: { opacity: 0.75 },
-}).onClick(openMirror)
-
-const categoryButtons = categories.map(category =>
-  action(categoryTitles[category], "open-" + category, () => openDilemma(category))
-    .style({ width: 0, flexGrow: 1, flexBase: 0, py: 8, px: 8 }))
-const categoryRows = Array.from({ length: Math.ceil(categoryButtons.length / 2) }, (_, index) =>
-  UIRow(...categoryButtons.slice(index * 2, index * 2 + 2)).style({ gap: 8 }))
-
 Router.init(page("home", UIColumn(
   UIColumn(
-    heading("PARADOX").style({ fontSize: 36 }),
-    caption("Философские дилеммы и парадоксы. Выбирай позицию, проверяй свои аргументы и смотри, как меняются твои ответы.")
-  ).style({ gap: 5 }),
+    heading("PARADOX").style({ fontSize: 20, letterSpacing: 3 }),
+    UIColumn(
+      heading("Проверь, почему ты так думаешь").style({ fontSize: 34, lineHeight: 38 }),
+      body("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
+    ).style({ gap: 10 }),
+    action("Попробовать дилемму", "open-random", () => openDilemma(), true)
+      .style({ minHeight: 50, bgColor: "#6940bf" })
+  ).style({ gap: 10 }),
   UIColumn(
-    ...categoryRows,
-    action("Случайная дилемма", "open-random", () => openDilemma(), true).style({ py: 8 })
-  ).style({ gap: 7 }),
-  action(infoCard("Популярные дилеммы", caption("Классические мысленные эксперименты")),
-    "open-classics", openClassics).style({ bgColor: "#312640", py: 10 })
-).style({ gap: 12 }), { footer: UIColumn(statisticsButton).style({
+    action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
+      "open-categories", openCategories).style({ py: 10 }),
+    action(infoCard("Популярные дилеммы", caption("Корабль Тесея и другие мысленные эксперименты со свободным ответом")),
+      "open-classics", openClassics)
+  ).style({ gap: 8 })
+).style({ gap: 12 }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
   alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4,
 }) }))

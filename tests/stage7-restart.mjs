@@ -113,6 +113,7 @@ async function openHistory(session, completed, revisions) {
 }
 
 async function openReasoning(session, entry, position) {
+  if (entry === "open-IDENTITY") await tap(session, "open-categories", "categories")
   await tap(session, entry, "dilemma")
   await tap(session, "choose-" + position, "counter-" + position)
   await tap(session, "open-reasoning", "reasoning")
@@ -536,13 +537,20 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "back-home", "home")
   }
   await stats(0, 0)
+  const viewport = requiredNode(session, "page-scroll").rect
+  for (const target of ["PARADOX", "Проверь, почему ты так думаешь",
+    "Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении", "open-random"]) {
+    const { y, height } = requiredNode(session, target).rect
+    assert.ok(y >= viewport.y && y + height <= viewport.y + viewport.height, target + " requires scrolling")
+  }
   await tap(session, "open-random", "dilemma")
   screenText(session, "Дилемма №21")
   await tap(session, "back-home", "home")
 
   for (const [index, [category, title, id]] of addedCategories.entries()) {
+    await tap(session, "open-categories", "categories")
     const button = requiredNode(session, "open-" + category)
-    const [label] = button.children
+    const [label] = button.children[0].children
     assert.equal(label.text, title)
     assert.equal((label.lines ?? [label.text]).join(" "), title)
     assert.ok(label.rect.x >= button.rect.x && label.rect.x + label.rect.width <= button.rect.x + button.rect.width)
@@ -551,7 +559,16 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "choose-A", "counter-A")
     await tap(session, "open-reasoning", "reasoning")
     await enter(session, "reasoning-input", "Проверочное рассуждение для дилеммы " + id)
-    await tap(session, "reasoning-next", "other-side", true)
+    if (index === 0) {
+      await tap(session, "back", "counter-A", true)
+      await tap(session, "back-to-dilemma", "dilemma")
+      await tap(session, "back-to-categories", "dilemma")
+      await tap(session, "stay-with-draft", "dilemma")
+      await tap(session, "choose-A", "counter-A")
+      await tap(session, "open-reasoning", "reasoning")
+      assert.equal(session.value("reasoning-input"), "Проверочное рассуждение для дилеммы " + id)
+    }
+    await tap(session, "reasoning-next", "other-side", index !== 0)
     await tap(session, "skip-other-side", "outcome")
     await tap(session, id === "21" ? "change-position" : "keep-position", "confirmation")
     await tap(session, "back-home", "home")

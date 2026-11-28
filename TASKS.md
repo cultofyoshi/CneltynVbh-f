@@ -165,3 +165,19 @@
 | `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
 | `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
 | `node tests/stage7-restart.mjs .lecodes/expanded-catalogs-app.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозные сценарии старых и новых каталогов прошли на обоих профилях. |
+
+## Главная и категории
+
+- [x] На Android 320×480 и iPhone 390×844 название, объяснение и «Попробовать дилемму» видны без прокрутки. Старт открывает случайную дилемму. Проверены обе карточки, подписанная кнопка статистики, все семь тем и возвраты из дилеммы к темам и со списка на главную.
+- [x] Сквозной тест проверил возврат к категории с черновиком, отмену выхода с сохранением текста и прежние маршруты с историей, статистикой и повторными ответами.
+- [x] Обновлены снимки [главной](docs/screenshots/home.png) и [категорий](docs/screenshots/categories.png). Проверено, что нижние карточки доступны при прокрутке Android 320×480.
+- [ ] **Физический телефон.** Проверка выполнена на двух профилях LeCodes headless.
+
+| Команда | Результат |
+| --- | --- |
+| `node --test tests/*.test.mjs` | 40 тестов прошли. |
+| `node .lecodes/tools/node_modules/typescript/bin/tsc -p tsconfig.json` | Проверка типов прошла. |
+| `lecodes compile -o .lecodes/first-run-app.js` | Сборка на CLI/SDK 2.0.3 прошла. |
+| `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
+| `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
+| `node tests/stage7-restart.mjs .lecodes/first-run-app.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозные сценарии прошли на обоих профилях. |

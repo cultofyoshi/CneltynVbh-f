@@ -10,6 +10,16 @@ export const categoryTitles = {
 
 export type Category = keyof typeof categoryTitles
 
+export const categoryDescriptions: Record<Category, string> = {
+  IDENTITY: "Что делает тебя собой и связывает с прошлым?",
+  MORALITY: "Как выбирать между честностью, заботой и долгом?",
+  EXISTENCE: "Где искать смысл и что делает опыт подлинным?",
+  FREEDOM: "Что делает желания и решения твоими?",
+  KNOWLEDGE: "Когда доверять выводам, свидетельствам и памяти?",
+  TECHNOLOGY: "Кто решает, что делать с алгоритмами, данными и цифровыми копиями?",
+  JUSTICE: "Кому помочь первым и как распределить ответственность?",
+}
+
 export const philosophyAxes = {
   honesty: { honesty: "честность", care: "забота" },
   fairness: { principles: "принципы", consequences: "последствия" },

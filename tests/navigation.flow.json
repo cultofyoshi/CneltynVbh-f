@@ -1,106 +1,41 @@
 {
   "name": "navigation",
   "steps": [
-    {
-      "expect": {
-        "screen": "home",
-        "text": "PARADOX"
-      }
-    },
-    {
-      "tap": "open-IDENTITY",
-      "expect": {
-        "screen": "dilemma",
-        "text": "Личность"
-      }
-    },
-    {
-      "scroll": 1000
-    },
-    {
-      "tap": "back-home",
-      "expect": {
-        "screen": "home",
-        "text": "PARADOX"
-      }
-    },
-    {
-      "tap": "open-MORALITY",
-      "expect": {
-        "screen": "dilemma",
-        "text": "Мораль"
-      }
-    },
-    {
-      "scroll": 1000
-    },
-    {
-      "tap": "back-home",
-      "expect": {
-        "screen": "home",
-        "text": "PARADOX"
-      }
-    },
-    {
-      "tap": "open-EXISTENCE",
-      "expect": {
-        "screen": "dilemma",
-        "text": "Существование"
-      }
-    },
-    {
-      "scroll": 1000
-    },
-    {
-      "tap": "back-home",
-      "expect": {
-        "screen": "home",
-        "text": "PARADOX"
-      }
-    },
-    {
-      "tap": "open-FREEDOM",
-      "expect": {
-        "screen": "dilemma",
-        "text": "Свобода"
-      }
-    },
-    {
-      "scroll": 1000
-    },
-    {
-      "tap": "back-home",
-      "expect": {
-        "screen": "home",
-        "text": "PARADOX"
-      }
-    },
-    {"scroll":190},
+    {"expect":{"screen":"home","text":"PARADOX"}},
+    {"expect":{"text":"Проверь, почему ты так думаешь"}},
+    {"tap":"open-random","expect":{"screen":"dilemma","text":"Дилемма №","notNode":"back-to-categories"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"tap":"open-mirror","expect":{"screen":"mirror","text":"Моя статистика"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
+    {"tap":"open-classics","expect":{"screen":"classics","text":"Популярные дилеммы"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"tap":"open-categories","expect":{"screen":"categories","text":"Категории"}},
+    {"tap":"open-IDENTITY","expect":{"screen":"dilemma","text":"Личность"}},
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"tap":"open-MORALITY","expect":{"screen":"dilemma","text":"Мораль"}},
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"tap":"open-EXISTENCE","expect":{"screen":"dilemma","text":"Существование"}},
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"scroll":175},
+    {"tap":"open-FREEDOM","expect":{"screen":"dilemma","text":"Свобода"}},
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"scroll":1000},
     {"tap":"open-KNOWLEDGE","expect":{"screen":"dilemma","text":"Знание и правда"}},
-    {"tap":"back-home","expect":{"screen":"home"}},
-    {"scroll":190},
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"scroll":1000},
     {"tap":"open-TECHNOLOGY","expect":{"screen":"dilemma","text":"Технологии и общество"}},
-    {"tap":"back-home","expect":{"screen":"home"}},
-    {"scroll":190},
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"scroll":1000},
     {"tap":"open-JUSTICE","expect":{"screen":"dilemma","text":"Справедливость и ответственность"}},
-    {"tap":"back-home","expect":{"screen":"home"}},
-    {"scroll":190},
-    {
-      "tap": "open-random",
-      "expect": {
-        "screen": "dilemma",
-        "text": "Дилемма №"
-      }
-    },
-    {
-      "scroll": 1000
-    },
-    {
-      "tap": "back-home",
-      "expect": {
-        "screen": "home",
-        "text": "PARADOX"
-      }
-    }
+    {"scroll":1000},
+    {"tap":"back-to-categories","expect":{"screen":"categories"}},
+    {"tap":"back-home","expect":{"screen":"home","text":"PARADOX"}}
   ]
 }
