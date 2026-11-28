@@ -1,5 +1,5 @@
 import { personalityMemory } from "./src/personalityMemoryRuntime"
-import type { CompletedPassage } from "./src/personalityMemory"
+import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
 import { buildPersonalityProfile, mirrorObservations } from "./src/personalityProfile"
 import { newestPassages, reasoningPreview } from "./src/history"
 import { categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
@@ -10,11 +10,14 @@ const categories = Object.keys(categoryTitles) as Category[]
 const accentColor = "#603bb0"
 const transition = { transition: "none" } as const
 
-function action(label: string, name: string, onTap: () => void, accent = false) {
-  return UIButton(UIText(label).style({ color: "#ffffff", fontSize: 18, flexShrink: 1 }))
+function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
+  const content = typeof label === "string"
+    ? UIText(label).style({ color: "#ffffff", fontSize: 18, flexShrink: 1 })
+    : label
+  return UIButton(content)
     .named(name)
     .style({ bgColor: accent ? accentColor : "#26242c", px: 16, py: 14,
-      alignItems: "flex-start", borderRadius: 8, $pressed: { opacity: 0.75 } })
+      minHeight: 44, alignItems: "flex-start", borderRadius: 8, $pressed: { opacity: 0.75 } })
     .onClick(onTap)
 }
 
@@ -51,8 +54,11 @@ function goHome() {
   Router.pop(0, transition)
 }
 
-function back(label: string) {
-  return action(label, "back", () => Router.pop(-1, transition))
+function back(label: string, beforePop?: () => void) {
+  return action(label, "back", () => {
+    beforePop?.()
+    Router.pop(-1, transition)
+  })
 }
 
 function draftField(name: string, placeholder: string, value: string, update: (text: string) => void) {
@@ -69,8 +75,14 @@ function draftField(name: string, placeholder: string, value: string, update: (t
     message.value = ""
   })
 
+  function leave() {
+    update(input.value)
+    input.blur()
+  }
+
   return {
     input,
+    leave,
     feedback: UIText(() => message.value).style({ color: "#c0a9f8", fontSize: 16 }),
     read(prompt: string) {
       const text = input.value
@@ -78,8 +90,7 @@ function draftField(name: string, placeholder: string, value: string, update: (t
         message.value = prompt
         return null
       }
-      update(text)
-      input.blur()
+      leave()
       return text
     },
   }
@@ -100,7 +111,7 @@ function openReasoning(dilemma: Dilemma, position: Position, session: Reflection
         openOtherSide(dilemma, position, session)
       }
     }, true),
-    back("К контраргументу")
+    back("К контраргументу", field.leave)
   ).style({ gap: 16 })), transition)
 }
 
@@ -120,11 +131,10 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: ReflectionS
       if (argument !== null) openOutcome(dilemma, initial, session, { skipped: false, argument })
     }, true),
     action("Пропустить", "skip-other-side", () => {
-      session.otherSideDraft = field.input.value
-      field.input.blur()
+      field.leave()
       openOutcome(dilemma, initial, session, { skipped: true })
     }),
-    back("К рассуждению")
+    back("К рассуждению", field.leave)
   ).style({ gap: 16 })), transition)
 }
 
@@ -173,6 +183,11 @@ function confirmCompletion(dilemma: Dilemma, session: ReflectionSession, complet
   }), transition)
 }
 
+function completionTime(completedAt: string) {
+  return UIText(date(completedAt).format("D MMMM YYYY, HH:mm", "ru"))
+    .style({ fontSize: 15, color: "#b8b0c4" }).named("completion-time")
+}
+
 function openHistory() {
   const records = signal<CompletedPassage[]>([])
   const notice = signal("")
@@ -200,6 +215,7 @@ function openHistory() {
     Router.push(page("history-record", UIColumn(
       metadata(dilemma),
       heading(dilemma.title),
+      completionTime(entry.completedAt),
       body(dilemma.question),
       body("Исходная позиция · " + positionLabel(entry.initialPosition)),
       body(positionText(dilemma, entry.initialPosition)),
@@ -225,10 +241,19 @@ function openHistory() {
     UIColumn(() => records.value.length === 0
       ? [body("Здесь появятся завершённые дилеммы")]
       : records.value.map((entry, index) => {
-        const title = dilemmas.find(item => item.id === entry.dilemmaId)?.title ?? "Дилемма №" + entry.dilemmaId
-        const label = title + "\nИтоговая позиция · " + positionLabel(entry.finalPosition)
-          + "\n" + reasoningPreview(entry.reasoning)
-        return action(label, "history-row-" + index, () => openRecord(entry.id))
+        const title = dilemmas.find(item => item.id === entry.dilemmaId)?.title
+        const number = "№" + entry.dilemmaId
+        const card = UIColumn(
+          UIText(title ? number + " · " + title : "Дилемма " + number)
+            .style({ color: "#ffffff", fontSize: 18, fontWeight: 700 }),
+          completionTime(entry.completedAt),
+          body("Итоговая позиция · " + positionLabel(entry.finalPosition)),
+          ...(hasRevisedPosition(entry) ? [
+            UIText("Позиция изменена").style({ color: "#c0a9f8", fontSize: 15 }),
+          ] : []),
+          UIText(reasoningPreview(entry.reasoning)).style({ color: "#e1dce9", fontSize: 16 })
+        ).style({ flexShrink: 1, alignSelf: "stretch", gap: 6 })
+        return action(card, "history-row-" + index, () => openRecord(entry.id))
       })).style({ gap: 12 }),
     back("К статистике")
   ).style({ gap: 16 }), UIColumn(() => notice.value ? [
