@@ -23,7 +23,7 @@ const transition = { transition: "none" } as const
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
-    ? UIText(label).style({ color: primaryText, fontSize: accent ? 18 : 16,
+    ? UIText(label).style({ color: primaryText, fontSize: accent ? 20 : 18,
       fontWeight: accent ? 700 : 500, flexShrink: 1 })
     : label
   return UIButton(content)
@@ -35,11 +35,11 @@ function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap
 }
 
 function body(text: string) {
-  return UIText(text).style({ color: "#efe1e9", fontSize: 17, lineHeight: 22 })
+  return UIText(text).style({ color: "#efe1e9", fontSize: 19, lineHeight: 26 })
 }
 
 function caption(text: string) {
-  return UIText(text).style({ color: mutedColor, fontSize: 15, lineHeight: 19 })
+  return UIText(text).style({ color: mutedColor, fontSize: 17, lineHeight: 22 })
 }
 
 function intro(title: string, description: string) {
@@ -83,7 +83,10 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
       .named("home-shortcut-footer"))
   }
   return UIScreen(
-    UIScrollable(content).style({ flexGrow: 1, px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
+    ...(name === "home" ? [UIImage(asset("./assets/home-orbits-bottom.jpg")).style({
+      position: "absolute", left: 0, right: 0, bottom: 0, height: 230, objectFit: "fill",
+    })] : []),
+    UIScrollable(content).style({ flexGrow: name === "home" ? 0 : 1, flexShrink: 1, px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
     ...footer
   ).style({ bgColor: pageColor, pt: name === "home" ? "safe-top" : "comfort-top",
     pb: name === "home" ? "safe-bottom" : "comfort-bottom",
@@ -91,12 +94,12 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
 }
 
 function heading(text: string) {
-  return UIText(text).style({ color: primaryText, fontSize: 28, fontWeight: 700 })
+  return UIText(text).style({ color: primaryText, fontSize: 30, fontWeight: 700 })
 }
 
 function metadata(dilemma: Dilemma) {
   return UIText(categoryTitles[dilemma.category] + " · Дилемма №" + dilemma.id)
-    .style({ color: accentText, fontSize: 14, fontWeight: 600 })
+    .style({ color: accentText, fontSize: 16, fontWeight: 600 })
 }
 
 function positionLabel(position: Position) {
@@ -148,13 +151,13 @@ function back(label: string, beforePop?: () => void) {
 }
 
 function validationText(text: string) {
-  return UIText(text).style({ color: "#f1bdce", fontSize: 15 })
+  return UIText(text).style({ color: "#f1bdce", fontSize: 17 })
 }
 
 function draftField(name: string, placeholder: string, value: string, update: (text: string) => void) {
   const message = signal("")
   const input = UITextArea().style({
-    minHeight: 92, maxHeight: 168, px: 12, py: 12, fontSize: 17,
+    minHeight: 92, maxHeight: 168, px: 12, py: 12, fontSize: 19,
     bgColor: surfaceColor, color: "#ffffff", borderRadius: 8,
     placeholder, placeholderColor: mutedColor, keyboardShrink: true,
     $focused: { bgColor: "#392939" },
@@ -524,7 +527,7 @@ function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
   const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: 18 }))
     .style({ width: 32, height: 32, flexShrink: 0, justifyContent: "center", alignItems: "center",
       bgColor: surfacePressed, borderRadius: 10 })
-  const description = body(positionText(dilemma, position)).style({ fontSize: 16, lineHeight: 21,
+  const description = body(positionText(dilemma, position)).style({
     width: 0, flexGrow: 1, flexShrink: 1, flexBase: 0, minWidth: 0 })
   const row = UIRow(letter, description).style({ width: "100%", gap: 10, alignItems: "center" })
   return action(UIColumn(row).style({ width: "100%", flexShrink: 1, minWidth: 0 }), "choose-" + position, onTap)
@@ -618,7 +621,7 @@ function openClassicRecord(id: string, fromTimeline = false, previous?: ClassicA
 
 function infoCard(title: string, ...details: ReturnType<typeof UIText>[]) {
   return UIColumn(
-    UIText(title).style({ color: primaryText, fontSize: 18, fontWeight: 700 }),
+    UIText(title).style({ color: primaryText, fontSize: 20, fontWeight: 700 }),
     ...details
   ).style({ flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: "stretch", gap: 6 })
 }
@@ -718,7 +721,7 @@ function homeCard(title: string, description: string, name: string, onTap: () =>
     caption(description).style({ color: accent ? "#f5e2f0" : mutedColor })
   ).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 6 })
   return action(content, name, onTap, accent).style({
-    minHeight: accent ? 130 : 116, alignSelf: "stretch", py: 18,
+    minHeight: accent ? 110 : 104, alignSelf: "stretch", py: 16,
     ...(accent ? { bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } } : {}),
   })
 }
@@ -740,6 +743,6 @@ Router.init(page("home", UIColumn(
     homeCard("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
       "open-classics", openClassics)
   ).style({ gap: 10 })
-).style({ gap: 12, position: "relative", bgColor: pageColor }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
+).style({ gap: 12, position: "relative" }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
   alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4,
 }) }))
