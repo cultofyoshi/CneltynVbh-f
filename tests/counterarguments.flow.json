@@ -1,0 +1,89 @@
+{
+  "name": "counterarguments",
+  "steps": [
+    {
+      "expect": {
+        "screen": "home"
+      }
+    },
+    {
+      "tap": "open-IDENTITY",
+      "expect": {
+        "screen": "dilemma",
+        "text": "Личность",
+        "notText": "Твой выбор"
+      }
+    },
+    {
+      "scroll": 330
+    },
+    {
+      "tap": "choose-A",
+      "expect": {
+        "screen": "counter-A",
+        "text": "Твой выбор · А"
+      }
+    },
+    {
+      "scroll": 1000,
+      "expect": {
+        "text": "К дилемме"
+      }
+    },
+    {
+      "tap": "back-to-dilemma",
+      "expect": {
+        "screen": "dilemma"
+      }
+    },
+    {
+      "scroll": 1000
+    },
+    {
+      "tap": "choose-B",
+      "expect": {
+        "screen": "counter-B",
+        "text": "Твой выбор · Б"
+      }
+    },
+    {
+      "scroll": 1000,
+      "expect": {
+        "text": "На главную"
+      }
+    },
+    {
+      "tap": "back-home",
+      "expect": {
+        "screen": "home"
+      }
+    },
+    {
+      "tap": "open-FREEDOM",
+      "expect": {
+        "screen": "dilemma",
+        "text": "Свобода",
+        "notText": "Твой выбор"
+      }
+    },
+    {
+      "scroll": 1000
+    },
+    {
+      "tap": "choose-B",
+      "expect": {
+        "screen": "counter-B",
+        "text": "Твой выбор · Б"
+      }
+    },
+    {
+      "scroll": 1000
+    },
+    {
+      "tap": "back-home",
+      "expect": {
+        "screen": "home"
+      }
+    }
+  ]
+}

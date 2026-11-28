@@ -10,12 +10,15 @@
     {
       "tap": "open-IDENTITY",
       "expect": {
-        "screen": "IDENTITY",
+        "screen": "dilemma",
         "text": "Личность"
       }
     },
     {
-      "tap": "back",
+      "scroll": 1000
+    },
+    {
+      "tap": "back-home",
       "expect": {
         "screen": "home",
         "text": "PARADOX"
@@ -24,12 +27,15 @@
     {
       "tap": "open-MORALITY",
       "expect": {
-        "screen": "MORALITY",
+        "screen": "dilemma",
         "text": "Мораль"
       }
     },
     {
-      "tap": "back",
+      "scroll": 1000
+    },
+    {
+      "tap": "back-home",
       "expect": {
         "screen": "home",
         "text": "PARADOX"
@@ -38,12 +44,15 @@
     {
       "tap": "open-EXISTENCE",
       "expect": {
-        "screen": "EXISTENCE",
+        "screen": "dilemma",
         "text": "Существование"
       }
     },
     {
-      "tap": "back",
+      "scroll": 1000
+    },
+    {
+      "tap": "back-home",
       "expect": {
         "screen": "home",
         "text": "PARADOX"
@@ -52,12 +61,15 @@
     {
       "tap": "open-FREEDOM",
       "expect": {
-        "screen": "FREEDOM",
+        "screen": "dilemma",
         "text": "Свобода"
       }
     },
     {
-      "tap": "back",
+      "scroll": 1000
+    },
+    {
+      "tap": "back-home",
       "expect": {
         "screen": "home",
         "text": "PARADOX"
@@ -66,12 +78,15 @@
     {
       "tap": "open-random",
       "expect": {
-        "screen": "random",
-        "text": "Случайная дилемма"
+        "screen": "dilemma",
+        "text": "Дилемма №"
       }
     },
     {
-      "tap": "back",
+      "scroll": 1000
+    },
+    {
+      "tap": "back-home",
       "expect": {
         "screen": "home",
         "text": "PARADOX"
