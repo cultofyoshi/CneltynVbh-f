@@ -19,3 +19,6 @@ coverage/
 *.pfx
 *.jks
 *.keystore
+
+/tests/.artifacts/
+/app.js

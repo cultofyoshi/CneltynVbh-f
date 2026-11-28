@@ -1,0 +1,81 @@
+{
+  "name": "navigation",
+  "steps": [
+    {
+      "expect": {
+        "screen": "home",
+        "text": "PARADOX"
+      }
+    },
+    {
+      "tap": "open-IDENTITY",
+      "expect": {
+        "screen": "IDENTITY",
+        "text": "IDENTITY"
+      }
+    },
+    {
+      "tap": "back",
+      "expect": {
+        "screen": "home",
+        "text": "PARADOX"
+      }
+    },
+    {
+      "tap": "open-MORALITY",
+      "expect": {
+        "screen": "MORALITY",
+        "text": "MORALITY"
+      }
+    },
+    {
+      "tap": "back",
+      "expect": {
+        "screen": "home",
+        "text": "PARADOX"
+      }
+    },
+    {
+      "tap": "open-EXISTENCE",
+      "expect": {
+        "screen": "EXISTENCE",
+        "text": "EXISTENCE"
+      }
+    },
+    {
+      "tap": "back",
+      "expect": {
+        "screen": "home",
+        "text": "PARADOX"
+      }
+    },
+    {
+      "tap": "open-FREEDOM",
+      "expect": {
+        "screen": "FREEDOM",
+        "text": "FREEDOM"
+      }
+    },
+    {
+      "tap": "back",
+      "expect": {
+        "screen": "home",
+        "text": "PARADOX"
+      }
+    },
+    {
+      "tap": "open-random",
+      "expect": {
+        "screen": "random",
+        "text": "Случайная дилемма"
+      }
+    },
+    {
+      "tap": "back",
+      "expect": {
+        "screen": "home",
+        "text": "PARADOX"
+      }
+    }
+  ]
+}
