@@ -87,9 +87,11 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
       position: "absolute", left: 0, right: 0, bottom: 0, height: 230, objectFit: "fill",
       opacity: name === "home" ? 1 : 0.68,
     }),
-    UIScrollable(content).style({ flexGrow: name === "home" ? 0 : 1, flexShrink: 1, px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
+    UIScrollable(content).style({ flexGrow: name === "home" ? 0 : 1, flexShrink: 1,
+      px: gutter, pt: name === "home" ? 8 : 12, pb: name === "home" ? 2 : 16 }).named("page-scroll"),
     ...footer
-  ).style({ bgColor: pageColor, pt: name === "home" ? "safe-top" : "comfort-top",
+  ).style({ bgColor: pageColor, justifyContent: name === "home" ? "center" : "flex-start",
+    pt: name === "home" ? "safe-top" : "comfort-top",
     pb: name === "home" ? "safe-bottom" : "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name)
 }
@@ -722,20 +724,13 @@ function homeCard(title: string, description: string, name: string, onTap: () =>
     caption(description).style({ color: accent ? "#f5e2f0" : mutedColor })
   ).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 6 })
   return action(content, name, onTap, accent).style({
-    minHeight: accent ? 110 : 104, alignSelf: "stretch", py: 16,
+    minHeight: accent ? 118 : 114, alignSelf: "stretch", py: 17,
     ...(accent ? { bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } } : {}),
   })
 }
 
-const statisticsButton = UIButton(
-  UIRow(...[11, 18, 25].map(height =>
-    UIColumn().style({ width: 6, height, borderRadius: 3, bgColor: primaryText })
-  )).style({ gap: 4, alignItems: "flex-end" })
-).named("open-mirror").style({
-  width: 64, height: 64, borderRadius: 32, bgColor: accentColor,
-  justifyContent: "center", alignItems: "center",
-  $pressed: { bgColor: accentPressed, opacity: 0.86 },
-}).onClick(openMirror)
+const statisticsButton = action("Моя статистика", "open-mirror", openMirror)
+  .style({ alignSelf: "stretch", minHeight: 54, py: 8 })
 
 Router.init(page("home", UIColumn(
   UIImage(asset("./assets/home-glow.jpg")).style({
@@ -747,13 +742,13 @@ Router.init(page("home", UIColumn(
       heading("Проверь, почему ты так думаешь").style({ fontSize: 30, lineHeight: 34 }),
       caption("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
     ).style({ gap: 8 })
-  ).style({ gap: 8, px: 16, py: 12 }),
+  ).style({ gap: 8, px: 16, py: 9 }),
   UIColumn(
     homeCard("Случайная дилемма", "Открыть случайный вопрос", "open-random", () => openDilemma(), true),
     homeCard("Категории", "Выбери тему, над которой хочешь подумать", "open-categories", openCategories),
     homeCard("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
       "open-classics", openClassics)
   ).style({ gap: 10 })
-).style({ gap: 12, position: "relative" }), { footer: UIColumn(statisticsButton).style({
-  alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 12, pb: 0,
+).style({ gap: 10, position: "relative" }), { footer: UIColumn(statisticsButton).style({
+  flexShrink: 0, px: gutter, pt: 8, pb: 8,
 }) }))
