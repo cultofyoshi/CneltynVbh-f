@@ -28,10 +28,39 @@ function body(text: string) {
   return UIText(text).style({ color: "#e1dce9", fontSize: 18 })
 }
 
-function page(name: string, content: ReturnType<typeof UIColumn>, footer?: ReturnType<typeof UIColumn>) {
+type PageOptions = {
+  footer?: ReturnType<typeof UIColumn>
+  hasDraft?: () => boolean
+  beforeHome?: () => void
+}
+
+function homeShortcut(options: PageOptions) {
+  return UIButton(UIRow(
+    UIImage(assetIcon("lucide:house", { color: "#ffffff" })).style({ width: 18, height: 18 }),
+    UIText("На главную").style({ color: "#ffffff", fontSize: 16, fontWeight: 700 })
+  ).style({ gap: 8, alignItems: "center" }))
+    .named("back-home")
+    .style({
+      minHeight: 44, px: 14, py: 10, borderRadius: 24, bgColor: accentColor,
+      $pressed: { bgColor: "#482487", opacity: 0.8 },
+    })
+    .onClick(() => {
+      options.beforeHome?.()
+      if (options.hasDraft?.()) leaveDraftDialog.show()
+      else goHome()
+    })
+}
+
+function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
+  const footer = options.footer ? [options.footer] : []
+  if (name !== "home") {
+    footer.push(UIColumn(homeShortcut(options))
+      .style({ alignItems: "flex-end", flexShrink: 0, px: 20, pt: 4, pb: 4 })
+      .named("home-shortcut-footer"))
+  }
   return UIScreen(
-    UIScrollable(content).style({ flexGrow: 1, px: 20, py: 12 }).named("page-scroll"),
-    ...(footer ? [footer] : [])
+    UIScrollable(content).style({ flexGrow: 1, px: 20, pt: 12, pb: 16 }).named("page-scroll"),
+    ...footer
   ).style({ bgColor: "#141318", pt: "comfort-top", pb: "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name)
 }
@@ -55,6 +84,22 @@ function positionText(dilemma: Dilemma, position: Position) {
 
 function goHome() {
   Router.pop(0, transition)
+}
+
+const leaveDraftDialog = UIModal(
+  heading("Выйти из прохождения?").style({ fontSize: 22 }),
+  body("Черновик будет потерян."),
+  action("Остаться", "stay-with-draft", () => leaveDraftDialog.hide(), true),
+  action("Выйти на главную", "discard-and-go-home", () => {
+    if (!leaveDraftDialog.isOpen) return
+    leaveDraftDialog.hide()
+    goHome()
+  })
+).style({ left: 20, right: 20, p: 18, gap: 12, borderRadius: 16, bgColor: "#26242c" })
+  .transition({ duration: 0, opacity: 0 })
+
+function hasPassageDraft(session: ReflectionSession) {
+  return hasDraftText(session.reasoning) || hasDraftText(session.otherSideDraft)
 }
 
 function back(label: string, beforePop?: () => void) {
@@ -115,7 +160,7 @@ function openReasoning(dilemma: Dilemma, position: Position, session: Reflection
       }
     }, true),
     back("К контраргументу", field.leave)
-  ).style({ gap: 16 })), transition)
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave }), transition)
 }
 
 function openOtherSide(dilemma: Dilemma, initial: Position, session: ReflectionSession) {
@@ -138,7 +183,7 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: ReflectionS
       openOutcome(dilemma, initial, session, { skipped: true })
     }),
     back("К рассуждению", field.leave)
-  ).style({ gap: 16 })), transition)
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave }), transition)
 }
 
 function confirmCompletion(dilemma: Dilemma, session: ReflectionSession, completed: CompletedPassage) {
@@ -178,9 +223,8 @@ function confirmCompletion(dilemma: Dilemma, session: ReflectionSession, complet
         ]
       }
       return [body("Ответ сохранён.")]
-    }).style({ gap: 12 }),
-    action("На главную", "back-home", goHome, true)
-  ).style({ gap: 16 })).onBack(() => {
+    }).style({ gap: 12 })
+  ).style({ gap: 16 }), { hasDraft: () => result.value.outcome === "invalid" && hasPassageDraft(session) }).onBack(() => {
     if (result.value.outcome === "invalid") editRejectedAnswer()
     else goHome()
   }), transition)
@@ -266,7 +310,7 @@ function openHistory() {
         return action(card, "history-row-" + index, () => openPassageRecord(entry.id, message => { notice.value = message }))
       })).style({ gap: 12 }),
     back("К статистике")
-  ).style({ gap: 16 }), deletionNotice(notice)).onOpen(() => {
+  ).style({ gap: 16 }), { footer: deletionNotice(notice) }).onOpen(() => {
     records.value = newestPassages(personalityMemory.getAll())
   })
   Router.push(screen, transition)
@@ -341,7 +385,7 @@ function openQuestionTimeline(question: TimelineQuestion) {
       return count === 1 ? [...rows, body(nextComparison)] : rows
     }).style({ gap: 12 }),
     back("К списку вопросов")
-  ).style({ gap: 16 }), deletionNotice(notice)).onOpen(() => {
+  ).style({ gap: 16 }), { footer: deletionNotice(notice) }).onOpen(() => {
     if (question.kind === "dilemma") {
       passages.value = chronologicalAttempts(personalityMemory.getAll()
         .filter(entry => entry.dilemmaId === question.item.id))
@@ -362,8 +406,7 @@ function openMirror() {
       .style({ color: "#e1dce9", fontSize: 18 }),
     action("История", "open-history", openHistory),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
-    UIColumn(() => mirrorObservations(profile.value).map(body)).style({ gap: 16 }),
-    action("На главную", "back-home", goHome)
+    UIColumn(() => mirrorObservations(profile.value).map(body)).style({ gap: 16 })
   ).style({ gap: 16 })).onOpen(() => {
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
   }), transition)
@@ -387,7 +430,7 @@ function openOutcome(dilemma: Dilemma, initial: Position, session: ReflectionSes
     action("Оставить свой выбор", "keep-position", () => finish("keep")),
     action("Изменить позицию", "change-position", () => finish("change")),
     back("К другой стороне")
-  ).style({ gap: 16 })), transition)
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) }), transition)
 }
 
 function openCounterargument(dilemma: Dilemma, position: Position, session: ReflectionSession) {
@@ -399,9 +442,8 @@ function openCounterargument(dilemma: Dilemma, position: Position, session: Refl
     body(positionText(dilemma, position)),
     body(counterargumentFor(dilemma, position)),
     action("Дальше", "open-reasoning", () => openReasoning(dilemma, position, session), true),
-    action("К дилемме", "back-to-dilemma", () => Router.pop(-1, transition)),
-    action("На главную", "back-home", goHome)
-  ).style({ gap: 16 })), transition)
+    action("К дилемме", "back-to-dilemma", () => Router.pop(-1, transition))
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) }), transition)
 }
 
 function openDilemma(category?: Category) {
@@ -417,9 +459,8 @@ function openDilemma(category?: Category) {
     heading(dilemma.title),
     body(dilemma.question),
     action("А. " + dilemma.positionA, "choose-A", () => pick("A")),
-    action("Б. " + dilemma.positionB, "choose-B", () => pick("B")),
-    action("На главную", "back-home", goHome)
-  ).style({ gap: 16 })), transition)
+    action("Б. " + dilemma.positionB, "choose-B", () => pick("B"))
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) }), transition)
 }
 
 function openClassicAnswers() {
@@ -472,6 +513,7 @@ function classicCard(title: string, ...details: ReturnType<typeof UIText>[]) {
 function openClassicExperiment(experiment: ClassicExperiment) {
   let answer = ""
   let addition = ""
+  const hasDraft = () => hasDraftText(answer) || hasDraftText(addition)
 
   function openFollowUp() {
     const field = draftField("classic-addition", "Дополнение по желанию", addition, value => { addition = value })
@@ -524,7 +566,7 @@ function openClassicExperiment(experiment: ClassicExperiment) {
       UIText(() => error.value).style({ color: "#c0a9f8", fontSize: 16 }),
       action("Сохранить ответ", "classic-save", save, true),
       back("К первому вопросу", field.leave)
-    ).style({ gap: 16 })), transition)
+    ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave }), transition)
   }
 
   const field = draftField("classic-input", "Твой ответ", answer, value => { answer = value })
@@ -538,7 +580,7 @@ function openClassicExperiment(experiment: ClassicExperiment) {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()
     }, true),
     back("К подборке", field.leave)
-  ).style({ gap: 16 })), transition)
+  ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave }), transition)
 }
 
 function openClassics() {
@@ -549,8 +591,7 @@ function openClassics() {
       classicCard(experiment.title, body(experiment.description)),
       "classic-" + experiment.id,
       () => openClassicExperiment(experiment)
-    )),
-    action("На главную", "classic-back-home", goHome)
+    ))
   ).style({ gap: 14 })), transition)
 }
 
@@ -572,6 +613,6 @@ Router.init(page("home", UIColumn(
   action(classicCard("Популярные дилеммы", UIText("Классические мысленные эксперименты")
     .style({ color: "#d6c7f1", fontSize: 15 })), "open-classics", openClassics)
     .style({ bgColor: "#2e2342", border: "1px solid #594674" })
-).style({ gap: 8 }), UIColumn(statisticsButton).style({
+).style({ gap: 8 }), { footer: UIColumn(statisticsButton).style({
   alignItems: "flex-end", flexShrink: 0, px: 20, pt: 4, pb: 4,
-})))
+}) }))

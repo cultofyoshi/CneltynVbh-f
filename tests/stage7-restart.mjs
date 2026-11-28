@@ -36,7 +36,7 @@ async function tap(session, target, expectedScreen, keyboardOpen = false) {
   const viewport = requiredNode(session, "page-scroll").rect
   const rect = requiredNode(session, target).rect
   const center = rect.y + rect.height / 2
-  if (target !== "open-mirror" && (center < viewport.y || center >= viewport.y + viewport.height)) {
+  if (target !== "open-mirror" && target !== "back-home" && (center < viewport.y || center >= viewport.y + viewport.height)) {
     await session.scroll(center - viewport.y - viewport.height / 2)
   }
   if (keyboardOpen) {
@@ -44,9 +44,60 @@ async function tap(session, target, expectedScreen, keyboardOpen = false) {
   }
   await session.tap(target)
   assert.equal(session.screenName(), expectedScreen, target)
+  checkHomeShortcut(session)
   if (keyboardOpen) {
     assert.ok(requiredNode(session, "page-scroll").rect.height > viewport.height, target + " did not close the keyboard")
   }
+}
+
+function checkHomeShortcut(session) {
+  const shortcuts = session.find("back-home")
+  if (session.screenName() === "home") {
+    assert.equal(shortcuts, null)
+    return
+  }
+  assert.ok(shortcuts, "Home shortcut missing on " + session.screenName())
+  const footer = requiredNode(session, "home-shortcut-footer")
+  const scroll = requiredNode(session, "page-scroll")
+  assert.ok(shortcuts.rect.y >= scroll.rect.y + scroll.rect.height)
+  assert.ok(shortcuts.rect.x + shortcuts.rect.width <= footer.rect.x + footer.rect.width)
+  assert.ok(shortcuts.rect.height >= 44)
+}
+
+async function verifyDraftHomeExit(session, disk) {
+  await openReasoning(session, "open-IDENTITY", "A")
+  await enter(session, "reasoning-input", firstReasoning)
+  const original = requiredNode(session, "back-home").rect
+  await session.scroll(1000)
+  assert.deepEqual(requiredNode(session, "back-home").rect, original)
+  await tap(session, "back-home", "reasoning", true)
+  screenText(session, "Черновик будет потерян.")
+  await tap(session, "stay-with-draft", "reasoning")
+  assert.equal(session.value("reasoning-input"), firstReasoning)
+  await tap(session, "reasoning-next", "other-side")
+  await enter(session, "other-side-input", argument)
+  await tap(session, "back-home", "other-side", true)
+  await tap(session, "stay-with-draft", "other-side")
+  assert.equal(session.value("other-side-input"), argument)
+  await tap(session, "skip-other-side", "outcome")
+  await tap(session, "back-home", "outcome")
+  await tap(session, "discard-and-go-home", "home")
+  assert.equal(disk.has(storageKey), false)
+
+  await tap(session, "open-classics", "classics")
+  await tap(session, "classic-theseus", "classic-experiment")
+  await enter(session, "classic-input", firstReasoning)
+  await tap(session, "back-home", "classic-experiment", true)
+  await tap(session, "stay-with-draft", "classic-experiment")
+  assert.equal(session.value("classic-input"), firstReasoning)
+  await tap(session, "classic-next", "classic-follow-up")
+  await enter(session, "classic-addition", argument)
+  await tap(session, "back-home", "classic-follow-up", true)
+  await tap(session, "stay-with-draft", "classic-follow-up")
+  assert.equal(session.value("classic-addition"), argument)
+  await tap(session, "back-home", "classic-follow-up")
+  await tap(session, "discard-and-go-home", "home")
+  assert.equal(disk.has(classicKey), false)
 }
 
 function screenText(session, text) {
@@ -179,6 +230,7 @@ for (const { name, ...profile } of profiles) {
     screenText(session, "Заверши дилемму или мысленный эксперимент")
     await tap(session, "back", "mirror")
     await tap(session, "back-home", "home")
+    await verifyDraftHomeExit(session, disk)
     await openHistory(session, 0, 0)
     screenText(session, "Здесь появятся завершённые дилеммы")
     await tap(session, "back", "mirror")
@@ -289,7 +341,15 @@ for (const { name, ...profile } of profiles) {
     session = await launch()
     await verifyQuestionTimelines(session)
     assert.deepEqual(session.warnings, [])
-    console.log(name + ": восстановление записей, выравнивание карточек и хронология проверены")
+    await tap(session, "back", "question-timeline")
+    await tap(session, "back", "answer-changes")
+    await tap(session, "changes-dilemma-01", "question-timeline")
+    await tap(session, "timeline-row-0", "history-record")
+    await tap(session, "delete-record", "history-record")
+    const saved = disk.get(storageKey)
+    await tap(session, "back-home", "home")
+    assert.equal(disk.get(storageKey), saved, "Home confirmed deletion")
+    console.log(name + ": восстановление, хронология, выход с черновиком и кнопка на всех посещённых экранах проверены")
   } finally {
     session.dispose()
     delete globalThis.__paradoxTestStorage

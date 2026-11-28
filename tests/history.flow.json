@@ -61,6 +61,7 @@
     {"tap":"history-row-0","expect":{"screen":"history-record","text":"Шаг пропущен"}},
     {"scroll":1000},
     {"tap":"back-to-history","expect":{"screen":"history"}},
+    {"scroll":1000},
     {"tap":"back","expect":{"screen":"mirror","text":"Завершено дилемм: 1"}},
     {"expect":{"text":"Пересмотров позиции: 0"}},
     {"tap":"back-home","expect":{"screen":"home"}}

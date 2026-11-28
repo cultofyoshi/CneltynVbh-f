@@ -79,7 +79,7 @@
     {"scroll":1000},
     {"tap":"back","expect":{"screen":"classics"}},
     {"scroll":1000},
-    {"tap":"classic-back-home","expect":{"screen":"home"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 0"}}
   ]
 }
