@@ -20,9 +20,10 @@ function body(text: string) {
   return UIText(text).style({ color: "#e1dce9", fontSize: 18 })
 }
 
-function page(name: string, content: ReturnType<typeof UIColumn>) {
+function page(name: string, content: ReturnType<typeof UIColumn>, footer?: ReturnType<typeof UIColumn>) {
   return UIScreen(
-    UIScrollable(content).style({ flexGrow: 1, px: 20, py: 12 }).named("page-scroll")
+    UIScrollable(content).style({ flexGrow: 1, px: 20, py: 12 }).named("page-scroll"),
+    ...(footer ? [footer] : [])
   ).style({ bgColor: "#141318", pt: "comfort-top", pb: "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name)
 }
@@ -161,7 +162,7 @@ function openMirror() {
   const profile = buildPersonalityProfile(personalityMemory.getAll())
   const observations = mirrorObservations(profile)
   Router.push(page("mirror", UIColumn(
-    heading("Зеркало личности"),
+    heading("Моя статистика"),
     body("Завершено дилемм: " + profile.completedCount),
     body("Пересмотров позиции: " + profile.revisions),
     ...observations.map(body),
@@ -222,10 +223,19 @@ function openDilemma(category?: Category) {
   ).style({ gap: 16 })), transition)
 }
 
+const statisticsButton = UIButton(
+  UIText("Моя\nстатистика").style({ color: "#ffffff", fontSize: 13, fontWeight: 700, textAlign: "center" })
+).named("open-mirror").style({
+  width: 82, height: 82, borderRadius: 41, bgColor: "#32234b",
+  border: "1px solid #8066ac", justifyContent: "center", alignItems: "center",
+  $pressed: { opacity: 0.75 },
+}).onClick(openMirror)
+
 Router.init(page("home", UIColumn(
   heading("PARADOX"),
   ...categories.map(category =>
-    action(categoryTitles[category], "open-" + category, () => openDilemma(category))),
-  action("Случайная дилемма", "open-random", () => openDilemma(), true),
-  action("Зеркало личности", "open-mirror", openMirror)
-).style({ gap: 12 })))
+    action(categoryTitles[category], "open-" + category, () => openDilemma(category)).style({ py: 10 })),
+  action("Случайная дилемма", "open-random", () => openDilemma(), true).style({ py: 10 })
+).style({ gap: 8 }), UIColumn(statisticsButton).style({
+  alignItems: "flex-end", flexShrink: 0, px: 20, pt: 4, pb: 4,
+})))
