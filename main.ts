@@ -1,7 +1,8 @@
 import { personalityMemory } from "./src/personalityMemoryRuntime"
 import type { CompletedPassage } from "./src/personalityMemory"
 import { buildPersonalityProfile, mirrorObservations } from "./src/personalityProfile"
-import { categoryTitles, type Category, type Dilemma } from "./src/dilemmas"
+import { newestPassages, reasoningPreview } from "./src/history"
+import { categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
@@ -172,16 +173,86 @@ function confirmCompletion(dilemma: Dilemma, session: ReflectionSession, complet
   }), transition)
 }
 
+function openHistory() {
+  const records = signal<CompletedPassage[]>([])
+  const notice = signal("")
+
+  function openRecord(id: string) {
+    const entry = personalityMemory.getAll().find(record => record.id === id)
+    const dilemma = entry && dilemmas.find(item => item.id === entry.dilemmaId)
+    if (!entry || !dilemma) return
+
+    const confirming = signal(false)
+    function removeRecord() {
+      if (!confirming.value) return
+      confirming.value = false
+      const removal = personalityMemory.remove(id)
+      notice.value = removal.persistence === "session-only"
+        ? "Запись удалена в текущем сеансе и может вернуться после перезапуска."
+        : "Запись удалена."
+      Router.pop(-1, transition)
+    }
+    function goBack() {
+      if (confirming.value) confirming.value = false
+      else Router.pop(-1, transition)
+    }
+
+    Router.push(page("history-record", UIColumn(
+      metadata(dilemma),
+      heading(dilemma.title),
+      body(dilemma.question),
+      body("Исходная позиция · " + positionLabel(entry.initialPosition)),
+      body(positionText(dilemma, entry.initialPosition)),
+      body("Итоговая позиция · " + positionLabel(entry.finalPosition)),
+      body(positionText(dilemma, entry.finalPosition)),
+      body("Твоё рассуждение"),
+      body(entry.reasoning).named("record-reasoning"),
+      body("Аргумент за другую сторону"),
+      body(entry.skippedOtherSide ? "Шаг пропущен" : entry.otherSideArgument ?? "").named("record-argument"),
+      UIColumn(() => confirming.value ? [
+        body("Удалить это прохождение из истории?"),
+        action("Подтвердить удаление", "confirm-delete", removeRecord),
+        action("Отмена", "cancel-delete", () => { confirming.value = false }),
+      ] : [
+        action("Удалить запись", "delete-record", () => { confirming.value = true }),
+      ]).style({ gap: 12 }),
+      action("К истории", "back-to-history", goBack)
+    ).style({ gap: 16 })).onBack(goBack), transition)
+  }
+
+  const screen = page("history", UIColumn(
+    heading("История"),
+    UIColumn(() => records.value.length === 0
+      ? [body("Здесь появятся завершённые дилеммы")]
+      : records.value.map((entry, index) => {
+        const title = dilemmas.find(item => item.id === entry.dilemmaId)?.title ?? "Дилемма №" + entry.dilemmaId
+        const label = title + "\nИтоговая позиция · " + positionLabel(entry.finalPosition)
+          + "\n" + reasoningPreview(entry.reasoning)
+        return action(label, "history-row-" + index, () => openRecord(entry.id))
+      })).style({ gap: 12 }),
+    back("К статистике")
+  ).style({ gap: 16 }), UIColumn(() => notice.value ? [
+    body(notice.value).style({ py: 8 }),
+  ] : []).style({ px: 20, flexShrink: 0 })).onOpen(() => {
+    records.value = newestPassages(personalityMemory.getAll())
+  })
+  Router.push(screen, transition)
+}
+
 function openMirror() {
-  const profile = buildPersonalityProfile(personalityMemory.getAll())
-  const observations = mirrorObservations(profile)
+  const profile = signal(buildPersonalityProfile(personalityMemory.getAll()))
   Router.push(page("mirror", UIColumn(
     heading("Моя статистика"),
-    body("Завершено дилемм: " + profile.completedCount),
-    body("Пересмотров позиции: " + profile.revisions),
-    ...observations.map(body),
+    UIText(() => "Завершено дилемм: " + profile.value.completedCount)
+      .style({ color: "#e1dce9", fontSize: 18 }),
+    UIText(() => "Пересмотров позиции: " + profile.value.revisions)
+      .style({ color: "#e1dce9", fontSize: 18 }),
+    action("История", "open-history", openHistory),
+    UIColumn(() => mirrorObservations(profile.value).map(body)).style({ gap: 16 }),
     action("На главную", "back-home", goHome)
-  ).style({ gap: 16 })), transition)
+  ).style({ gap: 16 })).onOpen(() => {
+    profile.value = buildPersonalityProfile(personalityMemory.getAll())
+  }), transition)
 }
 
 function openOutcome(dilemma: Dilemma, initial: Position, session: ReflectionSession, otherSide: OtherSideAnswer) {
