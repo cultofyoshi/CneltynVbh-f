@@ -183,3 +183,19 @@
 | `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
 | `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
 | `node tests/stage7-restart.mjs .lecodes/first-run-app.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозные сценарии прошли на обоих профилях. |
+
+## Сливовая тема и кнопки
+
+- [x] На Android 320×480 и iPhone 390×844 сняты до и после главная, длинные позиции дилеммы №18, форма с имитацией открытой клавиатуры и оба подтверждения итогового выбора. Всего 20 снимков.
+- [x] На обоих профилях проверены равная ширина карточек А и Б, высота стартовой кнопки и карточек от 56 единиц и доступность старта без прокрутки. На Android нижние карточки главной доступны после прокрутки. Проверен переход с формы при открытой клавиатуре и отдельный статус сохранения.
+- [x] Исправлены выход текста за край длинных карточек и сбой встроенного градиента в headless. Свечение отображается из локального JPEG и проверено снимками `lecodes render`.
+- [ ] **Физический телефон.** Проверка касаний и нативной клавиатуры остаётся открытой.
+
+| Команда | Результат |
+| --- | --- |
+| `node --test tests/*.test.mjs` | 40 тестов прошли. |
+| `node .lecodes/tools/node_modules/typescript/bin/tsc -p tsconfig.json` | Проверка типов прошла. |
+| `lecodes compile -o .lecodes/plum-after.js` | Сборка на CLI/SDK 2.0.3 прошла. |
+| `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
+| `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
+| `node tests/stage7-restart.mjs .lecodes/plum-after.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозные сценарии прошли на обоих профилях. |

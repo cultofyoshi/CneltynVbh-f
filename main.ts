@@ -10,25 +10,32 @@ import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
 const categories = Object.keys(categoryTitles) as Category[]
-const accentColor = "#603bb0"
-const surfaceColor = "#26242c"
-const mutedColor = "#bdb5c9"
+const pageColor = "#1b151e"
+const accentColor = "#7b326e"
+const accentPressed = "#592151"
+const surfaceColor = "#302430"
+const surfacePressed = "#473345"
+const primaryText = "#fff6f3"
+const mutedColor = "#d4becd"
+const accentText = "#e4b6dc"
 const gutter = 20
 const transition = { transition: "none" } as const
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
-    ? UIText(label).style({ color: "#ffffff", fontSize: 16, flexShrink: 1 })
+    ? UIText(label).style({ color: primaryText, fontSize: accent ? 18 : 16,
+      fontWeight: accent ? 700 : 500, flexShrink: 1 })
     : label
   return UIButton(content)
     .named(name)
-    .style({ bgColor: accent ? accentColor : surfaceColor, px: 14, py: 11,
-      minHeight: 44, minWidth: 0, justifyContent: "flex-start", alignItems: "center", borderRadius: 10, $pressed: { opacity: 0.75 } })
+    .style({ bgColor: accent ? accentColor : surfaceColor, px: 16, py: 12,
+      minHeight: accent ? 56 : 48, minWidth: 0, justifyContent: "flex-start", alignItems: "center", borderRadius: 14,
+      $pressed: { bgColor: accent ? accentPressed : surfacePressed, opacity: 0.86 } })
     .onClick(onTap)
 }
 
 function body(text: string) {
-  return UIText(text).style({ color: "#e8e2ef", fontSize: 17, lineHeight: 22 })
+  return UIText(text).style({ color: "#efe1e9", fontSize: 17, lineHeight: 22 })
 }
 
 function caption(text: string) {
@@ -59,7 +66,7 @@ function homeShortcut(options: PageOptions) {
     .named("back-home")
     .style({
       minHeight: 44, px: 14, py: 10, borderRadius: 24, bgColor: accentColor,
-      $pressed: { bgColor: "#482487", opacity: 0.8 },
+      $pressed: { bgColor: accentPressed, opacity: 0.86 },
     })
     .onClick(() => {
       options.beforeHome?.()
@@ -78,18 +85,18 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
   return UIScreen(
     UIScrollable(content).style({ flexGrow: 1, px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
     ...footer
-  ).style({ bgColor: "#141318", pt: name === "home" ? "safe-top" : "comfort-top",
+  ).style({ bgColor: pageColor, pt: name === "home" ? "safe-top" : "comfort-top",
     pb: name === "home" ? "safe-bottom" : "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name)
 }
 
 function heading(text: string) {
-  return UIText(text).style({ color: "#ffffff", fontSize: 28, fontWeight: 700 })
+  return UIText(text).style({ color: primaryText, fontSize: 28, fontWeight: 700 })
 }
 
 function metadata(dilemma: Dilemma) {
   return UIText(categoryTitles[dilemma.category] + " · Дилемма №" + dilemma.id)
-    .style({ color: "#c0a9f8", fontSize: 14, fontWeight: 600 })
+    .style({ color: accentText, fontSize: 14, fontWeight: 600 })
 }
 
 function positionLabel(position: Position) {
@@ -141,7 +148,7 @@ function back(label: string, beforePop?: () => void) {
 }
 
 function validationText(text: string) {
-  return UIText(text).style({ color: "#e2c4ff", fontSize: 15 })
+  return UIText(text).style({ color: "#f1bdce", fontSize: 15 })
 }
 
 function draftField(name: string, placeholder: string, value: string, update: (text: string) => void) {
@@ -150,7 +157,7 @@ function draftField(name: string, placeholder: string, value: string, update: (t
     minHeight: 92, maxHeight: 168, px: 12, py: 12, fontSize: 17,
     bgColor: surfaceColor, color: "#ffffff", borderRadius: 8,
     placeholder, placeholderColor: mutedColor, keyboardShrink: true,
-    $focused: { bgColor: "#2c2537" },
+    $focused: { bgColor: "#392939" },
   }).named(name)
 
   input.value = value
@@ -229,14 +236,14 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
     }
   }
   Router.replace(page("confirmation", UIColumn(
-    heading("Позиция выбрана"),
+    heading(hasRevisedPosition(completed) ? "Ты изменил позицию" : "Ты остался при своём выборе"),
     textBlock("Итоговая позиция · " + positionLabel(completed.finalPosition),
-      positionText(dilemma, completed.finalPosition)),
+      positionText(dilemma, completed.finalPosition)).style({ bgColor: surfaceColor, p: 16, borderRadius: 14 }),
     UIColumn(() => {
       const status = result.value
       if (status.outcome === "invalid") {
         return [
-          body("Не удалось сохранить ответ."),
+          validationText("Не удалось сохранить ответ."),
           body("Твоё рассуждение"),
           body(completed.reasoning),
           ...(completed.otherSideArgument === undefined ? [] : [
@@ -247,7 +254,7 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
       }
       if (status.persistence === "session-only") {
         return [
-          body("Ответ доступен в текущем сеансе и может исчезнуть после закрытия приложения."),
+          caption("Ответ доступен в текущем сеансе и может исчезнуть после закрытия приложения."),
           action("Повторить сохранение", "retry-save", () => {
             const current = result.value
             if (current.outcome !== "invalid" && current.persistence === "session-only") {
@@ -256,7 +263,7 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
           }),
         ]
       }
-      return [body("Ответ сохранён.")]
+      return [caption("Ответ сохранён.")]
     }).style({ gap: 12 }),
     UIColumn(() => repeat && result.value.outcome !== "invalid" ? repeatResultActions(repeat) : [])
       .style({ gap: 12 })
@@ -269,6 +276,12 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
 
 function completionTime(completedAt: string) {
   return caption(date(completedAt).format("D MMMM YYYY, HH:mm", "ru")).named("completion-time")
+}
+
+function deleteAction(label: string, name: string, onTap: () => void) {
+  return action(label, name, onTap).style({
+    bgColor: "#482831", $pressed: { bgColor: "#62323c", opacity: 0.88 },
+  })
 }
 
 function openPassageRecord(id: string, onRemoved: (message: string) => void,
@@ -304,11 +317,11 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
       ? "Шаг пропущен" : entry.otherSideArgument ?? "", "record-argument"),
     UIColumn(() => confirming.value ? [
       body("Удалить это прохождение из истории?"),
-      action("Подтвердить удаление", "confirm-delete", removeRecord),
+      deleteAction("Подтвердить удаление", "confirm-delete", removeRecord),
       action("Отмена", "cancel-delete", () => { confirming.value = false }),
     ] : [
-      action("Удалить запись", "delete-record", () => { confirming.value = true }),
-    ]).style({ gap: 12 }),
+      deleteAction("Удалить запись", "delete-record", () => { confirming.value = true }),
+    ]).style({ gap: 12, pt: 4 }),
     UIColumn(() => confirming.value ? [] : [
       action("Ответить снова", "answer-again", () => {
         const repeat = repeatAttempt({ kind: "dilemma", item: dilemma }, fromTimeline)
@@ -339,7 +352,7 @@ function openHistory() {
           completionTime(entry.completedAt),
           body("Итоговая позиция · " + positionLabel(entry.finalPosition)),
           ...(hasRevisedPosition(entry) ? [
-            caption("Позиция изменена").style({ color: "#c0a9f8" }),
+            caption("Позиция изменена").style({ color: accentText }),
           ] : []),
           caption(reasoningPreview(entry.reasoning))
         )
@@ -507,6 +520,17 @@ function openDilemma(category?: Category) {
   startDilemma(pickDilemma(Math.random(), category), category ? { fromCategories: true } : {})
 }
 
+function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
+  const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: 18 }))
+    .style({ width: 32, height: 32, flexShrink: 0, justifyContent: "center", alignItems: "center",
+      bgColor: surfacePressed, borderRadius: 10 })
+  const description = body(positionText(dilemma, position)).style({ fontSize: 16, lineHeight: 21,
+    width: 0, flexGrow: 1, flexShrink: 1, flexBase: 0, minWidth: 0 })
+  const row = UIRow(letter, description).style({ width: "100%", gap: 10, alignItems: "center" })
+  return action(UIColumn(row).style({ width: "100%", flexShrink: 1, minWidth: 0 }), "choose-" + position, onTap)
+    .style({ minHeight: 56, alignSelf: "stretch", py: 10, px: 14 })
+}
+
 function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
   repeat?: RepeatAttempt
   fromCategories?: boolean
@@ -526,11 +550,11 @@ function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
   const screen = page("dilemma", UIColumn(
     UIColumn(metadata(dilemma), heading(dilemma.title)).style({ gap: 5 }),
     body(dilemma.question),
-    action("А. " + dilemma.positionA, "choose-A", () => pick("A")),
-    action("Б. " + dilemma.positionB, "choose-B", () => pick("B")),
+    positionCard(dilemma, "A", () => pick("A")),
+    positionCard(dilemma, "B", () => pick("B")),
     ...(repeat ? [action("К записи", "back-to-answer-record", leave)] : []),
     ...(fromCategories ? [action("К категориям", "back-to-categories", leave)] : [])
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) })
+  ).style({ gap: 12 }), { hasDraft: () => hasPassageDraft(session) })
   if (repeat || fromCategories) screen.onBack(leave)
   Router.push(screen, transition)
 }
@@ -594,7 +618,7 @@ function openClassicRecord(id: string, fromTimeline = false, previous?: ClassicA
 
 function infoCard(title: string, ...details: ReturnType<typeof UIText>[]) {
   return UIColumn(
-    UIText(title).style({ color: "#ffffff", fontSize: 18, fontWeight: 700 }),
+    UIText(title).style({ color: primaryText, fontSize: 18, fontWeight: 700 }),
     ...details
   ).style({ flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: "stretch", gap: 6 })
 }
@@ -690,14 +714,17 @@ function openClassics() {
 
 Router.init(page("home", UIColumn(
   UIColumn(
-    heading("PARADOX").style({ fontSize: 20, letterSpacing: 3 }),
+    UIImage(asset("./assets/home-glow.jpg")).style({
+      position: "absolute", top: 0, right: 0, bottom: 0, left: 0, objectFit: "cover",
+    }),
+    heading("PARADOX").style({ color: "#efc4e5", fontSize: 20, letterSpacing: 3 }),
     UIColumn(
-      heading("Проверь, почему ты так думаешь").style({ fontSize: 34, lineHeight: 38 }),
+      heading("Проверь, почему ты так думаешь").style({ fontSize: 31, lineHeight: 35 }),
       body("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
     ).style({ gap: 10 }),
     action("Случайная дилемма", "open-random", () => openDilemma(), true)
-      .style({ minHeight: 50, bgColor: "#6940bf" })
-  ).style({ gap: 10 }),
+  ).style({ gap: 10, p: 12, position: "relative", borderRadius: 18,
+    bgColor: "#2d2130", overflow: "hidden" }),
   UIColumn(
     action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
       "open-categories", openCategories).style({ py: 10 }),
