@@ -714,30 +714,32 @@ function openClassics() {
 
 function homeCard(title: string, description: string, name: string, onTap: () => void, accent = false) {
   const content = UIColumn(
-    heading(title).style({ fontSize: 21, lineHeight: 25 }),
+    heading(title).style({ fontSize: 23, lineHeight: 27 }),
     caption(description).style({ color: accent ? "#f5e2f0" : mutedColor })
   ).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 6 })
-  return action(content, name, onTap, accent).style({ minHeight: 100, alignSelf: "stretch", py: 16 })
+  return action(content, name, onTap, accent).style({
+    minHeight: accent ? 130 : 116, alignSelf: "stretch", py: 18,
+    ...(accent ? { bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } } : {}),
+  })
 }
 
 Router.init(page("home", UIColumn(
+  UIImage(asset("./assets/home-glow.jpg")).style({
+    position: "absolute", top: 0, right: 0, left: 0, height: 400, objectFit: "fill",
+  }),
   UIColumn(
-    UIImage(asset("./assets/home-glow.jpg")).style({
-      position: "absolute", top: 0, right: 0, bottom: 0, left: 0, objectFit: "cover",
-    }),
     heading("PARADOX").style({ color: "#efc4e5", fontSize: 20, letterSpacing: 3 }),
     UIColumn(
       heading("Проверь, почему ты так думаешь").style({ fontSize: 30, lineHeight: 34 }),
       caption("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
     ).style({ gap: 8 })
-  ).style({ gap: 8, p: 16, position: "relative", borderRadius: 18,
-    bgColor: "#2d2130", overflow: "hidden" }),
+  ).style({ gap: 8, px: 16, py: 12 }),
   UIColumn(
     homeCard("Случайная дилемма", "Открыть случайный вопрос", "open-random", () => openDilemma(), true),
     homeCard("Категории", "Выбери тему, над которой хочешь подумать", "open-categories", openCategories),
     homeCard("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
       "open-classics", openClassics)
   ).style({ gap: 10 })
-).style({ gap: 12 }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
+).style({ gap: 12, position: "relative", bgColor: pageColor }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
   alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4,
 }) }))
