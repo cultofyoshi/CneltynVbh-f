@@ -9,6 +9,7 @@ assert.ok(bundlePath && headlessPath, "Provide the compiled bundle and lecodes-h
 const { createSession } = await import(pathToFileURL(resolve(headlessPath)))
 const bundle = await readFile(bundlePath, "utf8")
 const storageKey = "paradox.personality.memory.v1"
+const classicKey = "paradox.classic.answers.v1"
 const profiles = [
   { name: "Android 320×480", width: 320, height: 480, safeArea: [24, 0, 48, 0], safeAreaBars: ["top", "bottom"] },
   { name: "iPhone 390×844", width: 390, height: 844, safeArea: [59, 0, 34, 0] },
@@ -97,9 +98,13 @@ async function verifyRecord(session, index, entry) {
 for (const { name, ...profile } of profiles) {
   // Only the storage bridge is replaced. Fresh runtimes share serialized values, never app objects.
   const disk = new Map()
+  let failClassicWrite = false
   globalThis.__paradoxTestStorage = {
     get: key => disk.get(key) ?? null,
-    set: (key, value) => disk.set(key, value),
+    set(key, value) {
+      if (key === classicKey && failClassicWrite) throw Error("Test write failure")
+      disk.set(key, value)
+    },
     remove: key => disk.delete(key),
   }
   const launch = () => createSession(
@@ -176,7 +181,41 @@ for (const { name, ...profile } of profiles) {
     await openHistory(session, 1, 0)
     await verifyRecord(session, 0, first)
     assert.deepEqual(session.warnings, [])
-    console.log(name + ": два прохождения, два перезапуска рантайма и удаление проверены")
+    await tap(session, "back-to-history", "history")
+    await tap(session, "back", "mirror")
+    await tap(session, "back-home", "home")
+    await tap(session, "open-classics", "classics")
+    await tap(session, "classic-theseus", "classic-experiment")
+    await enter(session, "classic-input", firstReasoning)
+    await tap(session, "classic-next", "classic-follow-up", true)
+    await enter(session, "classic-addition", argument)
+    await tap(session, "back", "classic-experiment", true)
+    assert.equal(session.value("classic-input"), firstReasoning)
+    await tap(session, "classic-next", "classic-follow-up")
+    assert.equal(session.value("classic-addition"), argument)
+    await enter(session, "classic-addition", argument)
+    failClassicWrite = true
+    await tap(session, "classic-save", "classic-confirmation", true)
+    screenText(session, "Ответ доступен в текущем сеансе")
+    assert.equal(disk.has(classicKey), false)
+    failClassicWrite = false
+    await tap(session, "classic-retry", "classic-confirmation")
+    screenText(session, "Ответ сохранён.")
+    const savedClassics = JSON.parse(disk.get(classicKey))
+    assert.equal(savedClassics.entries.length, 1)
+    assert.equal(savedClassics.entries[0].answer, firstReasoning)
+    assert.equal(savedClassics.entries[0].addition, argument)
+    assert.deepEqual(JSON.parse(disk.get(storageKey)).entries, [first])
+
+    session.dispose()
+    session = await launch()
+    await tap(session, "open-classics", "classics")
+    await tap(session, "classic-open-answers", "classic-answers")
+    await tap(session, "classic-answer-0", "classic-answer")
+    assert.equal(requiredNode(session, "classic-saved-answer").text, firstReasoning)
+    assert.equal(requiredNode(session, "classic-saved-addition").text, argument)
+    assert.deepEqual(session.warnings, [])
+    console.log(name + ": основной маршрут, восстановление записей и повтор записи эксперимента проверены")
   } finally {
     session.dispose()
     delete globalThis.__paradoxTestStorage

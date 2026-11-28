@@ -1,6 +1,4 @@
-import type { CompletedPassage } from "./personalityMemory.ts"
-
-export function newestPassages(entries: readonly CompletedPassage[]): CompletedPassage[] {
+export function newestPassages<T extends { completedAt: string }>(entries: readonly T[]): T[] {
   // The container appends new records, so later inserts win timestamp ties.
   return [...entries].reverse().sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))
 }

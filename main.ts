@@ -1,7 +1,9 @@
-import { personalityMemory } from "./src/personalityMemoryRuntime"
+import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
 import { buildPersonalityProfile, mirrorObservations } from "./src/personalityProfile"
 import { newestPassages, reasoningPreview } from "./src/history"
+import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
+import { createClassicAnswer } from "./src/classicMemory"
 import { categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
@@ -333,6 +335,124 @@ function openDilemma(category?: Category) {
   ).style({ gap: 16 })), transition)
 }
 
+function openClassicAnswers() {
+  const answers = newestPassages(classicMemory.getAll())
+  Router.push(page("classic-answers", UIColumn(
+    heading("Мои ответы"),
+    ...(answers.length === 0 ? [body("Здесь появятся ответы на мысленные эксперименты.")] : answers.map((entry, index) => {
+      const experiment = classicExperiments.find(item => item.id === entry.experimentId)
+      if (!experiment) return null
+      return action(classicCard(experiment.title, completionTime(entry.completedAt),
+        body(reasoningPreview(entry.answer))), "classic-answer-" + index, () => {
+        Router.push(page("classic-answer", UIColumn(
+          heading(experiment.title),
+          completionTime(entry.completedAt),
+          body(experiment.question),
+          body(entry.answer).named("classic-saved-answer"),
+          ...(entry.addition === undefined ? [] : [
+            body(experiment.followUp),
+            body(entry.addition).named("classic-saved-addition"),
+          ]),
+          back("К моим ответам")
+        ).style({ gap: 16 })), transition)
+      })
+    })),
+    back("К подборке")
+  ).style({ gap: 16 })), transition)
+}
+
+function classicCard(title: string, ...details: ReturnType<typeof UIText>[]) {
+  return UIColumn(
+    UIText(title).style({ color: "#ffffff", fontSize: 18, fontWeight: 700 }),
+    ...details
+  ).style({ flexShrink: 1, alignSelf: "stretch", gap: 6 })
+}
+
+function openClassicExperiment(experiment: ClassicExperiment) {
+  let answer = ""
+  let addition = ""
+
+  function openFollowUp() {
+    const field = draftField("classic-addition", "Дополнение по желанию", addition, value => { addition = value })
+    const error = signal("")
+    let submitted = false
+
+    function save() {
+      if (submitted) return
+      field.leave()
+      const completed = createClassicAnswer(experiment.id, answer, addition)
+      if (!completed) return
+      submitted = true
+      const result = signal(classicMemory.save(completed))
+      if (result.value.outcome === "invalid") {
+        submitted = false
+        error.value = "Не удалось сохранить ответ. Проверь его и попробуй ещё раз."
+        return
+      }
+
+      function goToCollection() {
+        Router.pop(-2, transition)
+      }
+
+      Router.replace(page("classic-confirmation", UIColumn(
+        heading(experiment.title),
+        UIColumn(() => {
+          const status = result.value
+          if (status.outcome === "invalid") return [body("Не удалось сохранить ответ.")]
+          if (status.persistence === "session-only") {
+            return [
+              body("Ответ доступен в текущем сеансе и может исчезнуть после закрытия приложения."),
+              action("Повторить сохранение", "classic-retry", () => {
+                const current = result.value
+                if (current.outcome !== "invalid" && current.persistence === "session-only") {
+                  result.value = classicMemory.save(completed)
+                }
+              }),
+            ]
+          }
+          return [body("Ответ сохранён.")]
+        }).style({ gap: 12 }),
+        action("К подборке", "classic-back-to-collection", goToCollection, true)
+      ).style({ gap: 16 })).onBack(goToCollection), transition)
+    }
+
+    Router.push(page("classic-follow-up", UIColumn(
+      heading("Уточняющий вопрос"),
+      body(experiment.followUp),
+      field.input,
+      UIText(() => error.value).style({ color: "#c0a9f8", fontSize: 16 }),
+      action("Сохранить ответ", "classic-save", save, true),
+      back("К первому вопросу", field.leave)
+    ).style({ gap: 16 })), transition)
+  }
+
+  const field = draftField("classic-input", "Твой ответ", answer, value => { answer = value })
+  Router.push(page("classic-experiment", UIColumn(
+    heading(experiment.title),
+    body(experiment.situation),
+    body(experiment.question),
+    field.input,
+    field.feedback,
+    action("Дальше", "classic-next", () => {
+      if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()
+    }, true),
+    back("К подборке", field.leave)
+  ).style({ gap: 16 })), transition)
+}
+
+function openClassics() {
+  Router.push(page("classics", UIColumn(
+    heading("Популярные дилеммы"),
+    action("Мои ответы", "classic-open-answers", openClassicAnswers, true),
+    ...classicExperiments.map(experiment => action(
+      classicCard(experiment.title, body(experiment.description)),
+      "classic-" + experiment.id,
+      () => openClassicExperiment(experiment)
+    )),
+    action("На главную", "classic-back-home", goHome)
+  ).style({ gap: 14 })), transition)
+}
+
 const statisticsButton = UIButton(
   UIRow(...[10, 18, 26].map(height =>
     UIColumn().style({ width: 6, height, borderRadius: 2, bgColor: "#ffffff" })
@@ -347,7 +467,10 @@ Router.init(page("home", UIColumn(
   heading("PARADOX"),
   ...categories.map(category =>
     action(categoryTitles[category], "open-" + category, () => openDilemma(category)).style({ py: 10 })),
-  action("Случайная дилемма", "open-random", () => openDilemma(), true).style({ py: 10 })
+  action("Случайная дилемма", "open-random", () => openDilemma(), true).style({ py: 10 }),
+  action(classicCard("Популярные дилеммы", UIText("Классические мысленные эксперименты")
+    .style({ color: "#d6c7f1", fontSize: 15 })), "open-classics", openClassics)
+    .style({ bgColor: "#2e2342", border: "1px solid #594674" })
 ).style({ gap: 8 }), UIColumn(statisticsButton).style({
   alignItems: "flex-end", flexShrink: 0, px: 20, pt: 4, pb: 4,
 })))

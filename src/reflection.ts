@@ -8,7 +8,7 @@ type CompletionIdentity = Pick<CompletedPassage, "id" | "completedAt">
 
 let completionSequence = 0
 
-function newCompletionIdentity(): CompletionIdentity {
+export function newCompletionIdentity(): CompletionIdentity {
   const now = new Date()
   const id = [now.getTime().toString(36), (++completionSequence).toString(36),
     Math.random().toString(36).slice(2)].join("-")
