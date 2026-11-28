@@ -4,63 +4,63 @@
     {
       "expect": {
         "screen": "home",
-        "text": "PARADOX"
+        "text": "Парадокс"
       }
     },
     {
       "tap": "open-IDENTITY",
       "expect": {
         "screen": "IDENTITY",
-        "text": "IDENTITY"
+        "text": "Личность"
       }
     },
     {
       "tap": "back",
       "expect": {
         "screen": "home",
-        "text": "PARADOX"
+        "text": "Парадокс"
       }
     },
     {
       "tap": "open-MORALITY",
       "expect": {
         "screen": "MORALITY",
-        "text": "MORALITY"
+        "text": "Мораль"
       }
     },
     {
       "tap": "back",
       "expect": {
         "screen": "home",
-        "text": "PARADOX"
+        "text": "Парадокс"
       }
     },
     {
       "tap": "open-EXISTENCE",
       "expect": {
         "screen": "EXISTENCE",
-        "text": "EXISTENCE"
+        "text": "Существование"
       }
     },
     {
       "tap": "back",
       "expect": {
         "screen": "home",
-        "text": "PARADOX"
+        "text": "Парадокс"
       }
     },
     {
       "tap": "open-FREEDOM",
       "expect": {
         "screen": "FREEDOM",
-        "text": "FREEDOM"
+        "text": "Свобода"
       }
     },
     {
       "tap": "back",
       "expect": {
         "screen": "home",
-        "text": "PARADOX"
+        "text": "Парадокс"
       }
     },
     {
@@ -74,7 +74,7 @@
       "tap": "back",
       "expect": {
         "screen": "home",
-        "text": "PARADOX"
+        "text": "Парадокс"
       }
     }
   ]
