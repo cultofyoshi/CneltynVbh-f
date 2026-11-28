@@ -695,7 +695,7 @@ Router.init(page("home", UIColumn(
       heading("Проверь, почему ты так думаешь").style({ fontSize: 34, lineHeight: 38 }),
       body("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
     ).style({ gap: 10 }),
-    action("Попробовать дилемму", "open-random", () => openDilemma(), true)
+    action("Случайная дилемма", "open-random", () => openDilemma(), true)
       .style({ minHeight: 50, bgColor: "#6940bf" })
   ).style({ gap: 10 }),
   UIColumn(

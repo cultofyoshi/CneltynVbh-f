@@ -3,6 +3,7 @@
   "steps": [
     {"expect":{"screen":"home","text":"PARADOX"}},
     {"expect":{"text":"Проверь, почему ты так думаешь"}},
+    {"expect":{"text":"Случайная дилемма"}},
     {"tap":"open-random","expect":{"screen":"dilemma","text":"Дилемма №","notNode":"back-to-categories"}},
     {"tap":"back-home","expect":{"screen":"home"}},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Моя статистика"}},
