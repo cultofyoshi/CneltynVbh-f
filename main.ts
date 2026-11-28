@@ -728,11 +728,11 @@ function homeCard(title: string, description: string, name: string, onTap: () =>
 }
 
 const statisticsButton = UIButton(
-  UIRow(...[9, 15, 21].map(height =>
-    UIColumn().style({ width: 5, height, borderRadius: 2, bgColor: primaryText })
+  UIRow(...[11, 18, 25].map(height =>
+    UIColumn().style({ width: 6, height, borderRadius: 3, bgColor: primaryText })
   )).style({ gap: 4, alignItems: "flex-end" })
 ).named("open-mirror").style({
-  width: 54, height: 54, borderRadius: 27, bgColor: accentColor,
+  width: 64, height: 64, borderRadius: 32, bgColor: accentColor,
   justifyContent: "center", alignItems: "center",
   $pressed: { bgColor: accentPressed, opacity: 0.86 },
 }).onClick(openMirror)
@@ -755,5 +755,5 @@ Router.init(page("home", UIColumn(
       "open-classics", openClassics)
   ).style({ gap: 10 })
 ).style({ gap: 12, position: "relative" }), { footer: UIColumn(statisticsButton).style({
-  alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 8, pb: 4,
+  alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 12, pb: 0,
 }) }))
