@@ -1,6 +1,7 @@
 {
   "name": "history",
   "steps": [
+    {"scroll":1000},
     {"tap":"open-mirror","expect":{"screen":"mirror"}},
     {"tap":"open-history","expect":{"screen":"history","text":"Здесь появятся завершённые дилеммы"}},
     {"tap":"back","expect":{"screen":"mirror"}},
@@ -36,6 +37,7 @@
     {"scroll":1000},
     {"tap":"change-position","expect":{"screen":"confirmation","text":"Ответ сохранён."}},
     {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 2"}},
     {"expect":{"text":"Пересмотров позиции: 1"}},
     {"tap":"open-history","expect":{"screen":"history","text":"Позиция изменена"}},

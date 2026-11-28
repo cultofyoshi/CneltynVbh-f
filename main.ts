@@ -78,22 +78,19 @@ function homeShortcut(options: PageOptions) {
 
 function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
   const footer = options.footer ? [options.footer] : []
-  if (name !== "home") {
-    footer.push(UIColumn(homeShortcut(options))
-      .style({ alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4 })
-      .named("home-shortcut-footer"))
-  }
+  footer.push(UIColumn(homeShortcut(options))
+    .style({ alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4 })
+    .named("home-shortcut-footer"))
   return UIScreen(
     UIImage(asset("./assets/home-orbits-bottom.jpg")).style({
       position: "absolute", left: 0, right: 0, bottom: 0, height: 230, objectFit: "fill",
-      opacity: name === "home" ? 1 : 0.68,
+      opacity: 0.68,
     }),
-    UIScrollable(content).style({ flexGrow: name === "home" ? 0 : 1, flexShrink: 1,
-      px: gutter, pt: name === "home" ? 8 : 12, pb: name === "home" ? 2 : 16 }).named("page-scroll"),
+    UIScrollable(content).style({ flexGrow: 1, flexShrink: 1,
+      px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
     ...footer
   ).style({ bgColor: pageColor, justifyContent: "flex-start",
-    pt: name === "home" ? "safe-top" : "comfort-top",
-    pb: name === "home" ? "safe-bottom" : "comfort-bottom",
+    pt: "comfort-top", pb: "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name)
 }
 
@@ -719,38 +716,54 @@ function openClassics() {
   ).style({ gap: 14 })), transition)
 }
 
-function homeCard(title: string, description: string, name: string, onTap: () => void, accent = false) {
-  const content = UIColumn(
-    heading(title).style({ fontSize: 23, lineHeight: 27 }),
-    caption(description).style({ color: accent ? "#f5e2f0" : mutedColor })
-  ).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 6 })
-  return action(content, name, onTap, accent).style({
-    minHeight: accent ? 118 : 114, alignSelf: "stretch", py: 17,
-    ...(accent ? { bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } } : {}),
-  })
+const homeActionInset = 14
+
+function homeRow(title: string, description: string, name: string, onTap: () => void) {
+  const copy = UIColumn(
+    heading(title).style({ fontSize: 22, lineHeight: 27 }),
+    caption(description)
+  ).style({ width: 0, flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 })
+  const arrow = UIText("›").style({ color: accentText, fontSize: 28, flexShrink: 0 })
+  return UIButton(UIRow(copy, arrow).style({ width: "100%", gap: 10, alignItems: "center" }))
+    .named(name).style({ mx: -homeActionInset, px: homeActionInset, py: 15,
+      minHeight: 72, borderBottomWidth: 1, borderBottomColor: "#443344",
+      $pressed: { bgColor: surfacePressed } })
+    .onClick(onTap)
 }
 
-const statisticsButton = action("Моя статистика", "open-mirror", openMirror)
-  .style({ alignSelf: "stretch", minHeight: 54, py: 8 })
+const statisticsButton = UIButton(UIRow(
+  UIRow(...[7, 12, 17].map(height =>
+    UIColumn().style({ width: 4, height, borderRadius: 2, bgColor: accentText })
+  )).style({ gap: 3, alignItems: "flex-end" }),
+  UIText("Моя статистика").style({ color: accentText, fontSize: 18, fontWeight: 700 })
+).style({ gap: 10, alignItems: "center" })).named("open-mirror")
+  .style({ mx: -homeActionInset, px: homeActionInset, minHeight: 48, alignSelf: "flex-start",
+    borderRadius: surfaceRadius, $pressed: { bgColor: surfacePressed } }).onClick(openMirror)
 
-Router.init(page("home", UIColumn(
+const startButton = action(UIColumn(
+  heading("Случайная дилемма").style({ fontSize: 23, lineHeight: 27 }),
+  caption("Открыть случайный вопрос").style({ color: "#f5e2f0" })
+).style({ width: "100%", flexShrink: 1, gap: 4 }), "open-random", () => openDilemma(), true)
+  .style({ mx: -homeActionInset, px: homeActionInset, py: 16, minHeight: 88,
+    bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } })
+
+Router.init(UIScreen(
   UIImage(asset("./assets/home-glow.jpg")).style({
-    position: "absolute", top: 0, right: 0, left: 0, height: 400, objectFit: "fill",
-    borderRadius: 24, overflow: "hidden",
+    position: "absolute", top: 0, right: 0, bottom: 0, left: 0, objectFit: "fill",
   }),
-  UIColumn(
-    heading("PARADOX").style({ color: "#efc4e5", fontSize: 20, letterSpacing: 3 }),
+  UIColumn(UIScrollable(UIColumn(
     UIColumn(
+      heading("PARADOX").style({ color: "#efc4e5", fontSize: 20, letterSpacing: 3 }),
       heading("Проверь, почему ты так думаешь").style({ fontSize: 30, lineHeight: 34 }),
       caption("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
-    ).style({ gap: 8 })
-  ).style({ gap: 8, px: 16, py: 9 }),
-  UIColumn(
-    homeCard("Случайная дилемма", "Открыть случайный вопрос", "open-random", () => openDilemma(), true),
-    homeCard("Категории", "Выбери тему, над которой хочешь подумать", "open-categories", openCategories),
-    homeCard("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
-      "open-classics", openClassics)
-  ).style({ gap: 10 })
-).style({ gap: 10, position: "relative" }), { footer: UIColumn(statisticsButton).style({
-  flexShrink: 0, px: gutter, pt: 8, pb: 8,
-}) }))
+    ).style({ gap: 8 }),
+    startButton,
+    UIColumn(
+      homeRow("Категории", "Выбери тему, над которой хочешь подумать", "open-categories", openCategories),
+      homeRow("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
+        "open-classics", openClassics),
+      statisticsButton
+    )
+  ).style({ gap: 16 })).style({ flexGrow: 1, px: gutter + homeActionInset, pt: 12, pb: 16 })
+    .named("page-scroll")).style({ flexGrow: 1, pt: "safe-top", pb: "safe-bottom", pl: "safe-left", pr: "safe-right" })
+).style({ bgColor: pageColor }).named("home"))

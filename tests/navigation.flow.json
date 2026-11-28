@@ -6,6 +6,7 @@
     {"expect":{"text":"Случайная дилемма"}},
     {"tap":"open-random","expect":{"screen":"dilemma","text":"Дилемма №","notNode":"back-to-categories"}},
     {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Моя статистика"}},
     {"tap":"back-home","expect":{"screen":"home"}},
     {"scroll":1000},

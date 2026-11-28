@@ -1,6 +1,7 @@
 {
   "name": "reflection",
   "steps": [
+    {"scroll":1000},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 0"}},
     {"expect":{"text":"Моя статистика"}},
     {"expect":{"text":"Пересмотров позиции: 0"}},
@@ -46,6 +47,7 @@
     {"expect":{"text":"Ты остался при своём выборе"}},
     {"expect":{"text":"Ответ сохранён."}},
     {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 1"}},
     {"expect":{"text":"Моя статистика"}},
     {"expect":{"text":"Пересмотров позиции: 0"}},
@@ -92,6 +94,7 @@
     {"expect":{"text":"Ты изменил позицию"}},
     {"expect":{"text":"Ответ сохранён."}},
     {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 2"}},
     {"expect":{"text":"Моя статистика"}},
     {"expect":{"text":"Пересмотров позиции: 1"}},

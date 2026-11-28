@@ -37,7 +37,7 @@ async function tap(session, target, expectedScreen, keyboardOpen = false) {
   const viewport = requiredNode(session, "page-scroll").rect
   const rect = requiredNode(session, target).rect
   const center = rect.y + rect.height / 2
-  if (target !== "open-mirror" && target !== "back-home" && (center < viewport.y || center >= viewport.y + viewport.height)) {
+  if (target !== "back-home" && (center < viewport.y || center >= viewport.y + viewport.height)) {
     await session.scroll(center - viewport.y - viewport.height / 2)
   }
   if (keyboardOpen) {
