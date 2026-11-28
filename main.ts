@@ -6,12 +6,13 @@ import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
 const categories = Object.keys(categoryTitles) as Category[]
+const accentColor = "#603bb0"
 const transition = { transition: "none" } as const
 
 function action(label: string, name: string, onTap: () => void, accent = false) {
   return UIButton(UIText(label).style({ color: "#ffffff", fontSize: 18, flexShrink: 1 }))
     .named(name)
-    .style({ bgColor: accent ? "#603bb0" : "#26242c", px: 16, py: 14,
+    .style({ bgColor: accent ? accentColor : "#26242c", px: 16, py: 14,
       alignItems: "flex-start", borderRadius: 8, $pressed: { opacity: 0.75 } })
     .onClick(onTap)
 }
@@ -224,10 +225,12 @@ function openDilemma(category?: Category) {
 }
 
 const statisticsButton = UIButton(
-  UIText("Моя\nстатистика").style({ color: "#ffffff", fontSize: 13, fontWeight: 700, textAlign: "center" })
+  UIRow(...[10, 18, 26].map(height =>
+    UIColumn().style({ width: 6, height, borderRadius: 2, bgColor: "#ffffff" })
+  )).style({ gap: 5, alignItems: "flex-end" })
 ).named("open-mirror").style({
-  width: 82, height: 82, borderRadius: 41, bgColor: "#32234b",
-  border: "1px solid #8066ac", justifyContent: "center", alignItems: "center",
+  width: 82, height: 82, borderRadius: 41, bgColor: accentColor,
+  justifyContent: "center", alignItems: "center",
   $pressed: { opacity: 0.75 },
 }).onClick(openMirror)
 
