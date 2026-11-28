@@ -1,3 +1,4 @@
+import "./src/personalityMemoryRuntime"
 import { categoryTitles, type Category, type Dilemma } from "./src/dilemmas"
 import { choosePosition, counterargumentFor, pickDilemma, startPassage, type Passage, type Position } from "./src/passage"
 

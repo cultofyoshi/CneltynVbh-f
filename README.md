@@ -15,7 +15,7 @@
 ```sh
 npm install -g lecodes-cli@2.0.3 lecodes-headless@2.0.3
 lecodes init .
-node --test tests/catalog.test.mjs
+node --test tests/*.test.mjs
 lecodes test navigation counterarguments --device android --width 320 --height 480
 lecodes test navigation counterarguments --device iphone --width 390 --height 844
 lecodes dev

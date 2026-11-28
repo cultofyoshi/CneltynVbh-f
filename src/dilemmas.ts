@@ -7,7 +7,27 @@ export const categoryTitles = {
 
 export type Category = keyof typeof categoryTitles
 
+export const philosophyAxes = {
+  honesty: { honesty: "честность", care: "забота" },
+  fairness: { principles: "принципы", consequences: "последствия" },
+  autonomy: { autonomy: "автономия", commitments: "обязательства" },
+  identity: { continuity: "непрерывность личности", change: "изменчивость личности" },
+  meaning: { internal: "внутренний смысл", external: "внешний результат" },
+  experience: { experience: "ценность переживания", authenticity: "ценность подлинности" },
+  decisions: { discipline: "самодисциплина", flexibility: "гибкость решений" },
+} as const
+
+export type PhilosophyAxis = keyof typeof philosophyAxes
+type PhilosophyMapping = {
+  [Axis in PhilosophyAxis]: {
+    axis: Axis
+    A: keyof (typeof philosophyAxes)[Axis]
+    B: keyof (typeof philosophyAxes)[Axis]
+  }
+}[PhilosophyAxis]
+
 export interface Dilemma {
+  philosophy: PhilosophyMapping | null
   id: string
   category: Category
   title: string
@@ -24,6 +44,7 @@ export interface Dilemma {
 export const dilemmas: readonly Dilemma[] = [
   {
     id: "01",
+    philosophy: {"axis":"identity","A":"continuity","B":"change" },
     category: "IDENTITY",
     title: "Остаёшься ли ты собой?",
     question: "Представь, что с годами у тебя полностью меняются характер и убеждения, а прежние воспоминания исчезают. Ты всё ещё тот же человек?",
@@ -36,6 +57,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "02",
+    philosophy: {"axis":"autonomy","A":"commitments","B":"autonomy" },
     category: "IDENTITY",
     title: "Кому принадлежат твои обещания?",
     question: "Много лет назад ты обещал близкому другу вести вместе семейное дело. Теперь этот выбор противоречит твоим убеждениям, а друг по-прежнему рассчитывает на обещанное. Связывает ли тебя слово прежнего себя?",
@@ -48,6 +70,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "03",
+    philosophy: null,
     category: "IDENTITY",
     title: "Какая версия тебя подлинная?",
     question: "На работе ты сдержан, с друзьями резок, а с семьёй заботлив. Ни одна роль не кажется тебе притворством. Есть ли за этими версиями одно подлинное «я»?",
@@ -60,6 +83,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "04",
+    philosophy: {"axis":"honesty","A":"honesty","B":"care" },
     category: "MORALITY",
     title: "Есть ли у заботы право на ложь?",
     question: "Друг показывает тебе проект перед выступлением. Исправить серьёзный недостаток уже нельзя, но друг прямо просит честной оценки. Стоит ли сказать ему о недостатке?",
@@ -72,6 +96,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "05",
+    philosophy: {"axis":"fairness","A":"principles","B":"consequences" },
     category: "MORALITY",
     title: "Что справедливее — очередь или нужда?",
     question: "У общественной мастерской освободилось одно бесплатное место. Один человек давно ждёт своей очереди, другому это место срочно нужно, чтобы сохранить работу. Кому его отдать?",
@@ -84,6 +109,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "06",
+    philosophy: {"axis":"autonomy","A":"autonomy","B":"commitments" },
     category: "MORALITY",
     title: "Можно ли простить за другого?",
     question: "Во время спора коллега унизил тебя и твоего друга. Позже он раскаялся, а ты готов восстановить отношения. Друг считает, что любое примирение обесценивает его опыт. Можешь ли ты примириться?",
@@ -96,6 +122,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "07",
+    philosophy: {"axis":"meaning","A":"internal","B":"external" },
     category: "EXISTENCE",
     title: "Нужен ли смысл без свидетелей?",
     question: "Ты годами пишешь музыку, которую никто никогда не услышит, а все записи со временем исчезнут. Может ли этот труд быть значимым для твоей жизни?",
@@ -108,6 +135,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "08",
+    philosophy: {"axis":"experience","A":"experience","B":"authenticity" },
     category: "EXISTENCE",
     title: "Выберешь ли ты безупречную жизнь?",
     question: "Можно навсегда войти в симуляцию: в ней тебя ждут близость, риск и радость, которые кажутся настоящими. После входа ты забудешь о выборе, а события снаружи больше тебя не затронут. Войдёшь?",
@@ -120,6 +148,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "09",
+    philosophy: null,
     category: "EXISTENCE",
     title: "Чего стоит день, который исчезнет?",
     question: "Сегодня ты можешь прожить день радости, о котором завтра забудешь. Никто другой о нём не узнает, и он ничего не изменит в будущем. Стоит ли его выбрать вместо обычного дня?",
@@ -132,6 +161,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "10",
+    philosophy: null,
     category: "FREEDOM",
     title: "Свободны ли желания, которым нас научили?",
     question: "С детства тебе внушали, что успех возможен только в одной профессии. Ты выбрал её, любишь дело и теперь знаешь о других путях. Был ли выбор свободным?",
@@ -144,6 +174,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "11",
+    philosophy: {"axis":"autonomy","A":"autonomy","B":"commitments" },
     category: "FREEDOM",
     title: "Свобода выбирать или свобода остаться?",
     question: "У тебя есть возможность каждые несколько месяцев без потерь менять город и работу. Другие возможности привлекательны, но долгосрочные отношения и проекты требуют остаться. Где здесь больше свободы?",
@@ -156,6 +187,7 @@ export const dilemmas: readonly Dilemma[] = [
   },
   {
     id: "12",
+    philosophy: {"axis":"decisions","A":"discipline","B":"flexibility" },
     category: "FREEDOM",
     title: "Можно ли запретить себе передумать?",
     question: "Чтобы сосредоточиться на важном проекте, ты хочешь на месяц заблокировать отвлекающие сервисы без права снять блокировку. Через неделю обстоятельства могут измениться. Свободно ли заранее лишить себя возможности отмены?",
