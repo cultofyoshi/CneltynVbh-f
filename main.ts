@@ -1,4 +1,6 @@
-import "./src/personalityMemoryRuntime"
+import { personalityMemory } from "./src/personalityMemoryRuntime"
+import type { CompletedPassage } from "./src/personalityMemory"
+import { buildPersonalityProfile, mirrorObservations } from "./src/personalityProfile"
 import { categoryTitles, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
@@ -123,18 +125,56 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: ReflectionS
   ).style({ gap: 16 })), transition)
 }
 
+function confirmCompletion(dilemma: Dilemma, completed: CompletedPassage) {
+  const result = signal(personalityMemory.save(completed))
+  Router.replace(page("confirmation", UIColumn(
+    heading("Позиция выбрана"),
+    body("Итоговая позиция · " + positionLabel(completed.finalPosition)),
+    body(positionText(dilemma, completed.finalPosition)),
+    UIColumn(() => {
+      const status = result.value
+      if (status.outcome === "invalid") {
+        return [
+          body("Не удалось сохранить ответ."),
+          body("Твоё рассуждение"),
+          body(completed.reasoning),
+          ...(completed.otherSideArgument === undefined ? [] : [
+            body("Аргумент за другую сторону"), body(completed.otherSideArgument),
+          ]),
+        ]
+      }
+      if (status.persistence === "session-only") {
+        return [
+          body("Ответ доступен только до закрытия приложения."),
+          action("Повторить сохранение", "retry-save", () => {
+            result.value = personalityMemory.save(completed)
+          }),
+        ]
+      }
+      return [body("Ответ сохранён.")]
+    }).style({ gap: 12 }),
+    action("На главную", "back-home", goHome, true)
+  ).style({ gap: 16 })).onBack(goHome), transition)
+}
+
+function openMirror() {
+  const profile = buildPersonalityProfile(personalityMemory.getAll())
+  const observations = mirrorObservations(profile)
+  Router.push(page("mirror", UIColumn(
+    heading("Зеркало личности"),
+    body("Завершено дилемм: " + profile.completedCount),
+    body("Пересмотров позиции: " + profile.revisions),
+    ...observations.map(body),
+    action("На главную", "back-home", goHome)
+  ).style({ gap: 16 })), transition)
+}
+
 function openOutcome(dilemma: Dilemma, initial: Position, session: ReflectionSession, otherSide: OtherSideAnswer) {
   function finish(decision: FinalDecision) {
     const completed = session.complete(decision, otherSide)
     if (!completed) return
 
-    // Этап 4 подключит personalityMemory.save(completed) здесь.
-    Router.replace(page("confirmation", UIColumn(
-      heading("Позиция выбрана"),
-      body("Итоговая позиция · " + positionLabel(completed.finalPosition)),
-      body(positionText(dilemma, completed.finalPosition)),
-      action("На главную", "back-home", goHome, true)
-    ).style({ gap: 16 })).onBack(goHome), transition)
+    confirmCompletion(dilemma, completed)
   }
 
   const opposite = oppositePosition(initial)
@@ -186,5 +226,6 @@ Router.init(page("home", UIColumn(
   heading("PARADOX"),
   ...categories.map(category =>
     action(categoryTitles[category], "open-" + category, () => openDilemma(category))),
-  action("Случайная дилемма", "open-random", () => openDilemma(), true)
+  action("Случайная дилемма", "open-random", () => openDilemma(), true),
+  action("Зеркало личности", "open-mirror", openMirror)
 ).style({ gap: 12 })))

@@ -64,6 +64,7 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
   }))
 
   const observations: Observation[] = []
+  const preferenceObservations: Observation[] = []
   if (latest.size < minimumUniqueDilemmas) {
     observations.push(observation("Пока недостаточно ответов для наблюдений", []))
   } else {
@@ -72,7 +73,7 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
       const [first, second] = principles
       const [more, less] = first.count > second.count ? [first, second] : [second, first]
       if (more.count >= 2 && more.count > less.count) {
-        observations.push({
+        preferenceObservations.push({
           text: `В последних ответах чаще встречался выбор в пользу принципа «${more.label}» (${more.count} из ${more.count + less.count}).`,
           passageIds: [...more.passageIds, ...less.passageIds],
           dilemmaIds: [...more.dilemmaIds, ...less.dilemmaIds],
@@ -89,6 +90,33 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
     argumentsForOtherSide,
     distribution,
     history,
-    observations,
+    observations: [...observations, ...preferenceObservations],
+    preferenceObservations,
   }
+}
+
+export function mirrorObservations(profile: ReturnType<typeof buildPersonalityProfile>): string[] {
+  if (profile.uniqueDilemmaCount < minimumUniqueDilemmas) {
+    return profile.observations.map(item => item.text)
+  }
+
+  const revisions = Object.values(profile.history)
+    .flat()
+    .filter(hasRevisedPosition)
+    .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))
+  const revisedIds = [...new Set(revisions.map(entry => entry.dilemmaId))].slice(0, 3)
+  const observations = revisedIds.length === 0 ? [] : [
+    revisedIds.length === 1
+      ? `Ты менял исходный выбор в дилемме №${revisedIds[0]}.`
+      : `Среди дилемм, в которых ты менял исходный выбор: ${dilemmaNumbers(revisedIds)}.`,
+  ]
+
+  for (const item of profile.preferenceObservations.slice(0, 3 - observations.length)) {
+    observations.push(`${item.text} Дилеммы ${dilemmaNumbers(item.dilemmaIds)}.`)
+  }
+  return observations
+}
+
+function dilemmaNumbers(ids: readonly string[]): string {
+  return ids.map(id => "№" + id).join(", ")
 }

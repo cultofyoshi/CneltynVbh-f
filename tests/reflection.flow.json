@@ -1,6 +1,12 @@
 {
   "name": "reflection",
   "steps": [
+    {"scroll":1000},
+    {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 0"}},
+    {"expect":{"text":"Пересмотров позиции: 0"}},
+    {"expect":{"text":"Пока недостаточно ответов для наблюдений"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":-1000},
     {"tap":"open-IDENTITY","expect":{"screen":"dilemma"}},
     {"scroll":1000},
     {"tap":"choose-A","expect":{"screen":"counter-A"}},
@@ -35,7 +41,14 @@
     {"tap":"other-side-next","expect":{"screen":"outcome","text":"Исходная позиция · А"}},
     {"scroll":1000},
     {"tap":"keep-position","expect":{"screen":"confirmation","text":"Итоговая позиция · А"}},
+    {"expect":{"text":"Ответ сохранён."}},
     {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
+    {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 1"}},
+    {"expect":{"text":"Пересмотров позиции: 0"}},
+    {"expect":{"text":"Пока недостаточно ответов для наблюдений"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":-1000},
     {"tap":"open-IDENTITY","expect":{"screen":"dilemma"}},
     {"scroll":1000},
     {"tap":"choose-A","expect":{"screen":"counter-A"}},
@@ -71,6 +84,13 @@
     {"tap":"skip-other-side","expect":{"screen":"outcome"}},
     {"scroll":1000},
     {"tap":"change-position","expect":{"screen":"confirmation","text":"Итоговая позиция · А"}},
-    {"tap":"back-home","expect":{"screen":"home"}}
+    {"expect":{"text":"Ответ сохранён."}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":1000},
+    {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 2"}},
+    {"expect":{"text":"Пересмотров позиции: 1"}},
+    {"expect":{"text":"Пока недостаточно ответов для наблюдений"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":-1000}
   ]
 }
