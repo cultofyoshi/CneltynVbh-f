@@ -11,6 +11,7 @@
     {"scroll":1000},
     {"tap":"open-classics","expect":{"screen":"classics","text":"Популярные дилеммы"}},
     {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":100},
     {"tap":"open-categories","expect":{"screen":"categories","text":"Категории"}},
     {"tap":"open-IDENTITY","expect":{"screen":"dilemma","text":"Личность"}},
     {"scroll":1000},

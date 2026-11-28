@@ -6,6 +6,7 @@
         "screen": "home"
       }
     },
+    {"scroll":100},
     {"tap":"open-categories","expect":{"screen":"categories"}},
     {
       "tap": "open-IDENTITY",
@@ -59,6 +60,7 @@
         "screen": "home"
       }
     },
+    {"scroll":100},
     {"tap":"open-categories","expect":{"screen":"categories"}},
     {"scroll":175},
     {

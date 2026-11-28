@@ -712,6 +712,14 @@ function openClassics() {
   ).style({ gap: 14 })), transition)
 }
 
+function homeCard(title: string, description: string, name: string, onTap: () => void, accent = false) {
+  const content = UIColumn(
+    heading(title).style({ fontSize: 21, lineHeight: 25 }),
+    caption(description).style({ color: accent ? "#f5e2f0" : mutedColor })
+  ).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 6 })
+  return action(content, name, onTap, accent).style({ minHeight: 100, alignSelf: "stretch", py: 16 })
+}
+
 Router.init(page("home", UIColumn(
   UIColumn(
     UIImage(asset("./assets/home-glow.jpg")).style({
@@ -719,18 +727,17 @@ Router.init(page("home", UIColumn(
     }),
     heading("PARADOX").style({ color: "#efc4e5", fontSize: 20, letterSpacing: 3 }),
     UIColumn(
-      heading("Проверь, почему ты так думаешь").style({ fontSize: 31, lineHeight: 35 }),
-      body("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
-    ).style({ gap: 10 }),
-    action("Случайная дилемма", "open-random", () => openDilemma(), true)
-  ).style({ gap: 10, p: 12, position: "relative", borderRadius: 18,
+      heading("Проверь, почему ты так думаешь").style({ fontSize: 30, lineHeight: 34 }),
+      caption("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
+    ).style({ gap: 8 })
+  ).style({ gap: 8, p: 16, position: "relative", borderRadius: 18,
     bgColor: "#2d2130", overflow: "hidden" }),
   UIColumn(
-    action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
-      "open-categories", openCategories).style({ py: 10 }),
-    action(infoCard("Популярные дилеммы", caption("Корабль Тесея и другие мысленные эксперименты со свободным ответом")),
+    homeCard("Случайная дилемма", "Открыть случайный вопрос", "open-random", () => openDilemma(), true),
+    homeCard("Категории", "Выбери тему, над которой хочешь подумать", "open-categories", openCategories),
+    homeCard("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
       "open-classics", openClassics)
-  ).style({ gap: 8 })
+  ).style({ gap: 10 })
 ).style({ gap: 12 }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
   alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4,
 }) }))

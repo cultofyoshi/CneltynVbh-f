@@ -199,3 +199,10 @@
 | `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
 | `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
 | `node tests/stage7-restart.mjs .lecodes/plum-after.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозные сценарии прошли на обоих профилях. |
+
+## Карточки главной
+
+- [x] Сравнены снимки до и после на Android 320×480 и iPhone 390×844. Высоты трёх карточек на iPhone составили 100, 100 и 101 единицу. На Android последняя карточка выросла до 120 единиц по высоте из-за переноса текста.
+- [x] Проверены полный текст, одинаковая ширина и нажатия у правого края всех карточек. На Android вводный блок и старт видны без прокрутки. После прокрутки обе нижние карточки видны полностью и находятся выше кнопки статистики.
+- [x] Проверка типов, сборка и по пять flow-тестов на обоих профилях CLI/SDK 2.0.3 прошли.
+- [ ] Физический телефон в этой проверке не использовался.
