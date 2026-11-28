@@ -3,3 +3,19 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Сборка, тесты и кэш
+dist/
+build/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Локальные переменные и ключи
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
