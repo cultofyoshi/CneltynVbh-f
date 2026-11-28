@@ -4,7 +4,7 @@
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 0"}},
     {"expect":{"text":"Моя статистика"}},
     {"expect":{"text":"Пересмотров позиции: 0"}},
-    {"expect":{"text":"Пока недостаточно ответов для наблюдений"}},
+    {"expect":{"notNode":"mirror-observation-0","notText":"недостаточно ответов"}},
     {"tap":"back-home","expect":{"screen":"home"}},
     {"scroll":-1000},
     {"tap":"open-IDENTITY","expect":{"screen":"dilemma"}},
@@ -46,7 +46,7 @@
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 1"}},
     {"expect":{"text":"Моя статистика"}},
     {"expect":{"text":"Пересмотров позиции: 0"}},
-    {"expect":{"text":"Пока недостаточно ответов для наблюдений"}},
+    {"expect":{"notNode":"mirror-observation-0","notText":"недостаточно ответов"}},
     {"tap":"back-home","expect":{"screen":"home"}},
     {"scroll":-1000},
     {"tap":"open-IDENTITY","expect":{"screen":"dilemma"}},
@@ -89,7 +89,7 @@
     {"tap":"open-mirror","expect":{"screen":"mirror","text":"Завершено дилемм: 2"}},
     {"expect":{"text":"Моя статистика"}},
     {"expect":{"text":"Пересмотров позиции: 1"}},
-    {"expect":{"text":"Пока недостаточно ответов для наблюдений"}},
+    {"expect":{"notNode":"mirror-observation-0","notText":"недостаточно ответов"}},
     {"tap":"back-home","expect":{"screen":"home"}},
     {"scroll":-1000}
   ]

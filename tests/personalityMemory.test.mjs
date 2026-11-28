@@ -51,7 +51,7 @@ test("empty memory has no entries and no observations", () => {
   const profile = buildPersonalityProfile(memory.getAll())
   assert.equal(profile.completedCount, 0)
   assert.equal(profile.uniqueDilemmaCount, 0)
-  assert.deepEqual(profile.observations, [{ text: "Пока недостаточно ответов для наблюдений", passageIds: [], dilemmaIds: [] }])
+  assert.deepEqual(profile.observations, [])
 })
 
 test("multiple entries, retries and repeat dilemmas survive a JSON reload", () => {
@@ -159,6 +159,15 @@ test("each dilemma uses a meaningful axis and explicit principles for each posit
     "10": null,
     "11": ["autonomy", "autonomy", "commitments"],
     "12": ["decisions", "discipline", "flexibility"],
+    "13": ["honesty", "honesty", "care"],
+    "14": null,
+    "15": null,
+    "16": ["fairness", "consequences", "principles"],
+    "17": ["autonomy", "autonomy", "commitments"],
+    "18": ["identity", "continuity", "change"],
+    "19": ["fairness", "principles", "consequences"],
+    "20": null,
+    "21": ["fairness", "principles", "consequences"],
   })
   for (const { philosophy } of dilemmas) {
     if (!philosophy) continue
@@ -177,7 +186,9 @@ test("profile uses latest final choices and keeps all history and evidence", () 
   const profile = buildPersonalityProfile(entries)
   assert.equal(profile.completedCount, 5)
   assert.equal(profile.uniqueDilemmaCount, 4)
-  assert.deepEqual(profile.byCategory, { IDENTITY: 2, MORALITY: 1, EXISTENCE: 0, FREEDOM: 2 })
+  assert.deepEqual(profile.byCategory, {
+    IDENTITY: 2, MORALITY: 1, EXISTENCE: 0, FREEDOM: 2, KNOWLEDGE: 0, TECHNOLOGY: 0, JUSTICE: 0,
+  })
   assert.equal(profile.revisions, 2)
   assert.equal(profile.argumentsForOtherSide, 1)
   assert.deepEqual(profile.history["02"], [first, latest])
@@ -207,5 +218,23 @@ test("repeating the same two dilemmas never crosses the observation threshold", 
   const profile = buildPersonalityProfile(entries)
   assert.equal(profile.completedCount, 3)
   assert.equal(profile.uniqueDilemmaCount, 2)
-  assert.equal(profile.observations[0].text, "Пока недостаточно ответов для наблюдений")
+  assert.deepEqual(profile.observations, [])
+})
+
+test("expanded categories persist and their latest choices support existing profile principles", () => {
+  const disk = storage()
+  const memory = createPersonalityMemory(disk)
+  const entries = [passage("knowledge", "13"), passage("technology", "16"),
+    passage("justice", "21", { finalPosition: "B" })]
+  for (const entry of entries) assert.equal(memory.save(entry).persistence, "accepted")
+  const reloaded = createPersonalityMemory(disk)
+  assert.deepEqual(reloaded.getAll(), entries)
+  const profile = buildPersonalityProfile(reloaded.getAll())
+  for (const entry of entries) {
+    assert.deepEqual(reloaded.getByCategory(entry.category), [entry])
+    assert.equal(profile.byCategory[entry.category], 1)
+  }
+  assert.equal(profile.revisions, 1)
+  assert.match(profile.preferenceObservations[0].text, /«последствия» \(2 из 2\)/)
+  assert.deepEqual(profile.preferenceObservations[0].dilemmaIds, ["16", "21"])
 })

@@ -465,7 +465,8 @@ function openMirror() {
     ).style({ gap: 5, p: 14, borderRadius: 10, bgColor: surfaceColor }),
     action("История", "open-history", openHistory),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
-    UIColumn(() => mirrorObservations(profile.value).map(body)).style({ gap: 16 })
+    UIColumn(() => mirrorObservations(profile.value)
+      .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 })
   ).style({ gap: 16 })).onOpen(() => {
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
   }), transition)
@@ -679,6 +680,8 @@ const statisticsButton = UIButton(
 const categoryButtons = categories.map(category =>
   action(categoryTitles[category], "open-" + category, () => openDilemma(category))
     .style({ width: 0, flexGrow: 1, flexBase: 0, py: 8, px: 8 }))
+const categoryRows = Array.from({ length: Math.ceil(categoryButtons.length / 2) }, (_, index) =>
+  UIRow(...categoryButtons.slice(index * 2, index * 2 + 2)).style({ gap: 8 }))
 
 Router.init(page("home", UIColumn(
   UIColumn(
@@ -686,8 +689,7 @@ Router.init(page("home", UIColumn(
     caption("Философские дилеммы и парадоксы. Выбирай позицию, проверяй свои аргументы и смотри, как меняются твои ответы.")
   ).style({ gap: 5 }),
   UIColumn(
-    UIRow(...categoryButtons.slice(0, 2)).style({ gap: 8 }),
-    UIRow(...categoryButtons.slice(2)).style({ gap: 8 }),
+    ...categoryRows,
     action("Случайная дилемма", "open-random", () => openDilemma(), true).style({ py: 8 })
   ).style({ gap: 7 }),
   action(infoCard("Популярные дилеммы", caption("Классические мысленные эксперименты")),

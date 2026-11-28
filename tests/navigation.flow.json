@@ -75,6 +75,16 @@
         "text": "PARADOX"
       }
     },
+    {"scroll":190},
+    {"tap":"open-KNOWLEDGE","expect":{"screen":"dilemma","text":"Знание и правда"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":190},
+    {"tap":"open-TECHNOLOGY","expect":{"screen":"dilemma","text":"Технологии и общество"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":190},
+    {"tap":"open-JUSTICE","expect":{"screen":"dilemma","text":"Справедливость и ответственность"}},
+    {"tap":"back-home","expect":{"screen":"home"}},
+    {"scroll":190},
     {
       "tap": "open-random",
       "expect": {

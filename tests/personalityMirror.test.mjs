@@ -77,7 +77,7 @@ test("Mirror requires three unique dilemmas and cites current choices and actual
   add("02", "02-third", "A", "keep")
   let profile = buildPersonalityProfile(memory.getAll())
   assert.equal(profile.completedCount, 3)
-  assert.deepEqual(mirrorObservations(profile), ["Пока недостаточно ответов для наблюдений"])
+  assert.deepEqual(mirrorObservations(profile), [])
 
   add("06", "06-first", "B", "change")
   add("11", "11-first", "B", "keep")
@@ -94,4 +94,11 @@ test("Mirror requires three unique dilemmas and cites current choices and actual
   assert.match(observations[1], /«автономия» \(2 из 3\)/)
   for (const id of ["02", "06", "11"]) assert.ok(observations[1].includes("№" + id))
   assert.ok(observations.length <= 3)
+})
+
+test("Mirror stays empty above its threshold when there is neither a revision nor a prevailing principle", () => {
+  const profile = buildPersonalityProfile(["14", "15", "20"].map(id =>
+    session(id, id).complete("keep", { skipped: true })))
+  assert.equal(profile.uniqueDilemmaCount, 3)
+  assert.deepEqual(mirrorObservations(profile), [])
 })

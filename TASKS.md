@@ -12,7 +12,7 @@
 
 ## Состояние работ
 
-Этапы 1 и 2 реализованы. Полные тексты доступны в [каталоге из 12 дилемм](src/dilemmas.ts).
+Этапы 1 и 2 реализованы. Полные тексты доступны в [каталоге дилемм](src/dilemmas.ts). Текущие объёмы обоих каталогов указаны в разделе «Расширение каталогов».
 
 - CLI/SDK 2.0.3 собрал приложение. TypeScript 5.9.3 прошёл проверку типов.
 - Node.js 24 выполнил пять модульных тестов. Проверены объём и состав каталога, уникальность и заполнение записей, весь диапазон выбора, оба контраргумента и состояние прохождения.
@@ -148,3 +148,20 @@
 | `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
 | `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
 | `node tests/stage7-restart.mjs .lecodes/repeat-answers-app.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозной сценарий с повторными ответами прошёл на обоих профилях. |
+
+## Расширение каталогов
+
+- [x] Основной каталог содержит 21 дилемму в семи категориях. Проверены выбор из каждой категории, случайная выборка по всему каталогу, сохранение новых записей и чтение прежних.
+- [x] Подборка содержит 10 экспериментов. Все четыре новых эксперимента на обоих профилях пройдены дважды. Проверены уточняющие вопросы, чистое поле при повторе, «Мои ответы», полные ответы и хронология.
+- [x] На Android 320×480 и iPhone 390×844 сверены перенос длинных названий и доступность нижних кнопок. Обновлён снимок главной в README.
+- [x] Проверены счётчики и доступные действия при нуле, одном и двух ответах без блока наблюдений. После третьей уникальной дилеммы с пересмотром проверено появление вывода. Модульный тест дополнительно проверяет три уникальных ответа без готового вывода и вклад новых дилемм в существующие оси профиля.
+- [ ] **Физический телефон.** Проверка выполнена в headless, мобильное устройство не использовалось.
+
+| Команда | Результат |
+| --- | --- |
+| `node --test tests/*.test.mjs` | 40 тестов прошли. |
+| `node .lecodes/tools/node_modules/typescript/bin/tsc -p tsconfig.json` | Проверка типов прошла. |
+| `lecodes compile -o .lecodes/expanded-catalogs-app.js` | Сборка на CLI/SDK 2.0.3 прошла. |
+| `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 сценариев прошли. |
+| `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 сценариев прошли. |
+| `node tests/stage7-restart.mjs .lecodes/expanded-catalogs-app.js .lecodes/tools/node_modules/lecodes-headless/dist/headless.js` | Сквозные сценарии старых и новых каталогов прошли на обоих профилях. |

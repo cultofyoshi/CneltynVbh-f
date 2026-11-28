@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { dilemmas } from "../src/dilemmas.ts"
+import { classicExperiments } from "../src/classicExperiments.ts"
 
 const [, , bundlePath, headlessPath] = process.argv
 assert.ok(bundlePath && headlessPath, "Provide the compiled bundle and lecodes-headless dist/headless.js")
@@ -451,8 +452,8 @@ for (const { name, ...profile } of profiles) {
     await tap(session, "back", "mirror")
     await tap(session, "back-home", "home")
     await tap(session, "open-classics", "classics")
-    const cardTitles = ["theseus", "heap", "trolley", "mary", "experience-machine", "chinese-room"]
-      .map(id => requiredNode(session, "classic-" + id).children[0].children[0])
+    const cardTitles = classicExperiments
+      .map(({ id }) => requiredNode(session, "classic-" + id).children[0].children[0])
     assert.equal(new Set(cardTitles.map(node => node.rect.x)).size, 1, "Classic cards have different left indents")
     await tap(session, "classic-theseus", "classic-experiment")
     await enter(session, "classic-input", firstReasoning)
@@ -509,6 +510,110 @@ for (const { name, ...profile } of profiles) {
     await verifyRepeatAnswers(session, disk)
     assert.deepEqual(session.warnings, [])
     console.log(name + ": восстановление, хронология, выход с черновиком, кнопка «На главную» и повторные ответы проверены")
+  } finally {
+    session.dispose()
+    delete globalThis.__paradoxTestStorage
+  }
+}
+
+async function verifyExpandedCatalogs(session) {
+  const addedCategories = [
+    ["KNOWLEDGE", "Знание и правда", "15"],
+    ["TECHNOLOGY", "Технологии и общество", "18"],
+    ["JUSTICE", "Справедливость и ответственность", "21"],
+  ]
+  const stats = async (count, revisions) => {
+    await tap(session, "open-mirror", "mirror")
+    screenText(session, "Завершено дилемм: " + count)
+    screenText(session, "Пересмотров позиции: " + revisions)
+    assert.ok(session.find("open-history") && session.find("open-answer-changes"))
+    if (count < 3) {
+      assert.equal(session.find("mirror-observation-0"), null)
+      assert.equal(session.find("недостаточно ответов"), null)
+    } else {
+      assert.match(requiredNode(session, "mirror-observation-0").text, /исходный выбор в дилемме №21/)
+    }
+    await tap(session, "back-home", "home")
+  }
+  await stats(0, 0)
+  await tap(session, "open-random", "dilemma")
+  screenText(session, "Дилемма №21")
+  await tap(session, "back-home", "home")
+
+  for (const [index, [category, title, id]] of addedCategories.entries()) {
+    const button = requiredNode(session, "open-" + category)
+    const [label] = button.children
+    assert.equal(label.text, title)
+    assert.equal((label.lines ?? [label.text]).join(" "), title)
+    assert.ok(label.rect.x >= button.rect.x && label.rect.x + label.rect.width <= button.rect.x + button.rect.width)
+    await tap(session, "open-" + category, "dilemma")
+    screenText(session, title + " · Дилемма №" + id)
+    await tap(session, "choose-A", "counter-A")
+    await tap(session, "open-reasoning", "reasoning")
+    await enter(session, "reasoning-input", "Проверочное рассуждение для дилеммы " + id)
+    await tap(session, "reasoning-next", "other-side", true)
+    await tap(session, "skip-other-side", "outcome")
+    await tap(session, id === "21" ? "change-position" : "keep-position", "confirmation")
+    await tap(session, "back-home", "home")
+    await stats(index + 1, id === "21" ? 1 : 0)
+  }
+
+  const addedExperiments = classicExperiments.slice(6)
+  await tap(session, "open-classics", "classics")
+  for (const { id, title, followUp } of addedExperiments) {
+    await tap(session, "classic-" + id, "classic-experiment")
+    screenText(session, title)
+    await enter(session, "classic-input", "Мой первый ответ. " + title)
+    await tap(session, "classic-next", "classic-follow-up", true)
+    screenText(session, followUp)
+    await tap(session, "classic-save", "classic-confirmation")
+    await tap(session, "classic-back-to-collection", "classics")
+  }
+  await tap(session, "classic-open-answers", "classic-answers")
+  for (const [index, { title }] of [...addedExperiments].reverse().entries()) {
+    // After each repeat the newest answer shifts the untouched originals by one row.
+    await tap(session, "classic-answer-" + (index * 2), "classic-answer")
+    screenText(session, title)
+    assert.equal(requiredNode(session, "classic-saved-answer").text, "Мой первый ответ. " + title)
+    await tap(session, "answer-again", "classic-experiment")
+    screenText(session, title)
+    assert.equal(session.value("classic-input"), "")
+    await enter(session, "classic-input", "Мой второй ответ. " + title)
+    await tap(session, "classic-next", "classic-follow-up", true)
+    await tap(session, "classic-save", "classic-confirmation")
+    await tap(session, "compare-answers", "question-timeline")
+    assert.equal(session.find("timeline-row-2"), null)
+    await tap(session, "timeline-row-1", "classic-answer")
+    assert.equal(requiredNode(session, "classic-previous-answer").text, "Мой первый ответ. " + title)
+    assert.equal(requiredNode(session, "classic-saved-answer").text, "Мой второй ответ. " + title)
+    await tap(session, "back", "question-timeline")
+    await tap(session, "back", "classic-answers")
+  }
+  await tap(session, "back-home", "home")
+  await stats(3, 1)
+  await tap(session, "open-mirror", "mirror")
+  await tap(session, "open-answer-changes", "answer-changes")
+  for (const { id } of addedExperiments) {
+    const row = requiredNode(session, "changes-classic-" + id)
+    assert.ok(row.children[0].children.some(node => node.text === "Попыток: 2"))
+  }
+}
+
+for (const { name, ...profile } of profiles) {
+  const disk = new Map()
+  globalThis.__paradoxTestStorage = {
+    get: key => disk.get(key) ?? null,
+    set: (key, value) => disk.set(key, value),
+    remove: key => disk.delete(key),
+  }
+  const session = await createSession(
+    "Object.assign(_creatorStorage, globalThis.__paradoxTestStorage);\nMath.random = () => 0.99;\n" + bundle,
+    profile,
+  )
+  try {
+    await verifyExpandedCatalogs(session)
+    assert.deepEqual(session.warnings, [])
+    console.log(name + ": новые категории и эксперименты, случайный выбор и состояния статистики проверены")
   } finally {
     session.dispose()
     delete globalThis.__paradoxTestStorage

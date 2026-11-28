@@ -3,9 +3,9 @@ import { test } from "node:test"
 import { categoryTitles, dilemmas } from "../src/dilemmas.ts"
 import { choosePosition, counterargumentFor, pickDilemma, startPassage } from "../src/passage.ts"
 
-test("catalog has 12 unique, complete entries", () => {
-  assert.equal(dilemmas.length, 12)
-  assert.equal(new Set(dilemmas.map(dilemma => dilemma.id)).size, 12)
+test("catalog has 21 complete entries with stable IDs", () => {
+  assert.deepEqual(dilemmas.map(dilemma => dilemma.id),
+    Array.from({ length: 21 }, (_, index) => String(index + 1).padStart(2, "0")))
   assert.ok(dilemmas.some(dilemma => dilemma.title === "Остаёшься ли ты собой?"))
   for (const dilemma of dilemmas) {
     assert.ok(Object.hasOwn(categoryTitles, dilemma.category))
@@ -17,7 +17,9 @@ test("catalog has 12 unique, complete entries", () => {
 })
 
 test("each category has three entries and selection covers each entry", () => {
-  for (const category of Object.keys(categoryTitles)) {
+  const categories = Object.keys(categoryTitles)
+  assert.deepEqual(categories, ["IDENTITY", "MORALITY", "EXISTENCE", "FREEDOM", "KNOWLEDGE", "TECHNOLOGY", "JUSTICE"])
+  for (const category of categories) {
     const expected = dilemmas.filter(dilemma => dilemma.category === category)
     assert.equal(expected.length, 3)
     for (const [i, dilemma] of expected.entries()) {
@@ -28,8 +30,8 @@ test("each category has three entries and selection covers each entry", () => {
 
 test("random entry selection spans the entire catalog", () => {
   assert.equal(pickDilemma(0), dilemmas[0])
-  assert.equal(pickDilemma(1 - Number.EPSILON), dilemmas[11])
-  dilemmas.forEach((dilemma, i) => assert.equal(pickDilemma((i + 0.5) / 12), dilemma))
+  assert.equal(pickDilemma(1 - Number.EPSILON), dilemmas.at(-1))
+  dilemmas.forEach((dilemma, i) => assert.equal(pickDilemma((i + 0.5) / dilemmas.length), dilemma))
 })
 
 test("both positions return their own counterargument", () => {

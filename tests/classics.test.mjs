@@ -18,9 +18,10 @@ function testStorage() {
   }
 }
 
-test("the six experiments have stable IDs and distinct prompts", () => {
+test("the ten experiments have stable IDs and distinct prompts", () => {
   assert.deepEqual(classicExperiments.map(item => item.id), [
     "theseus", "heap", "trolley", "mary", "experience-machine", "chinese-room",
+    "veil-of-ignorance", "ring-of-gyges", "swampman", "gettier",
   ])
   for (const item of classicExperiments) {
     for (const field of ["title", "description", "situation", "question", "followUp"]) {

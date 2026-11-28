@@ -31,7 +31,7 @@
     {"scroll":1000},
     {"tap":"back","expect":{"screen":"classics"}},
     {"scroll":-1000},
-    {"scroll":1000},
+    {"scroll":590},
     {"tap":"classic-chinese-room","expect":{"screen":"classic-experiment","text":"Китайская комната"}},
     {"scroll":1000},
     {"tap":"back","expect":{"screen":"classics"}},

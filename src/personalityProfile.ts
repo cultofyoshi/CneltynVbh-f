@@ -1,4 +1,4 @@
-import { dilemmas, philosophyAxes, type Category, type PhilosophyAxis } from "./dilemmas.ts"
+import { categoryTitles, dilemmas, philosophyAxes, type Category, type PhilosophyAxis } from "./dilemmas.ts"
 import { hasRevisedPosition, type CompletedPassage } from "./personalityMemory.ts"
 
 export interface Observation {
@@ -34,7 +34,7 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
   const ordered = [...entries].sort((a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt))
   const history: Record<string, CompletedPassage[]> = {}
   const latest = new Map<string, CompletedPassage>()
-  const byCategory = { IDENTITY: 0, MORALITY: 0, EXISTENCE: 0, FREEDOM: 0 } satisfies Record<Category, number>
+  const byCategory = Object.fromEntries(Object.keys(categoryTitles).map(category => [category, 0])) as Record<Category, number>
   let revisions = 0
   let argumentsForOtherSide = 0
 
@@ -65,9 +65,7 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
 
   const observations: Observation[] = []
   const preferenceObservations: Observation[] = []
-  if (latest.size < minimumUniqueDilemmas) {
-    observations.push(observation("Пока недостаточно ответов для наблюдений", []))
-  } else {
+  if (latest.size >= minimumUniqueDilemmas) {
     observations.push(observation(`Пересмотрено позиций — ${revisions} из ${ordered.length} прохождений.`, ordered))
     for (const { principles } of distribution) {
       const [first, second] = principles
@@ -97,7 +95,7 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
 
 export function mirrorObservations(profile: ReturnType<typeof buildPersonalityProfile>): string[] {
   if (profile.uniqueDilemmaCount < minimumUniqueDilemmas) {
-    return profile.observations.map(item => item.text)
+    return []
   }
 
   const revisions = Object.values(profile.history)
