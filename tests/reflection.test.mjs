@@ -100,3 +100,28 @@ test("new sessions of the same dilemma start clean and get distinct completion I
     assert.equal(new Date(result.completedAt).toISOString(), result.completedAt)
   }
 })
+
+test("a rejected completion can be edited with the same ID and timestamp", () => {
+  let allocations = 0
+  const session = createReflectionSession(dilemma, () => { allocations++; return identity })
+  session.chooseInitial("A")
+  session.reasoning = "Исходный ответ"
+  session.otherSideDraft = "Исходный аргумент"
+  const rejected = session.complete("keep", { skipped: false, argument: session.otherSideDraft })
+  assert.equal(session.complete("keep", skipped), null)
+  assert.equal(session.reopenRejected(rejected), true)
+  assert.equal(session.reopenRejected(rejected), false)
+  assert.equal(session.reasoning, "Исходный ответ")
+  assert.equal(session.otherSideDraft, "Исходный аргумент")
+
+  session.reasoning = "Исправленный ответ"
+  const corrected = session.complete("change", skipped)
+  assert.equal(corrected.id, rejected.id)
+  assert.equal(corrected.completedAt, rejected.completedAt)
+  assert.equal(corrected.reasoning, "Исправленный ответ")
+  assert.equal(corrected.finalPosition, "B")
+  assert.equal(Object.hasOwn(corrected, "otherSideArgument"), false)
+  assert.equal(session.reopenRejected(rejected), false)
+  assert.equal(session.complete("keep", skipped), null)
+  assert.equal(allocations, 1)
+})

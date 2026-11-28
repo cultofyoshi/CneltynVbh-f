@@ -127,8 +127,14 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: ReflectionS
   ).style({ gap: 16 })), transition)
 }
 
-function confirmCompletion(dilemma: Dilemma, completed: CompletedPassage) {
+function confirmCompletion(dilemma: Dilemma, session: ReflectionSession, completed: CompletedPassage) {
   const result = signal(personalityMemory.save(completed))
+
+  function editRejectedAnswer() {
+    if (result.value.outcome === "invalid" && session.reopenRejected(completed)) {
+      Router.pop(-1, transition)
+    }
+  }
   Router.replace(page("confirmation", UIColumn(
     heading("Позиция выбрана"),
     body("Итоговая позиция · " + positionLabel(completed.finalPosition)),
@@ -143,20 +149,27 @@ function confirmCompletion(dilemma: Dilemma, completed: CompletedPassage) {
           ...(completed.otherSideArgument === undefined ? [] : [
             body("Аргумент за другую сторону"), body(completed.otherSideArgument),
           ]),
+          action("Вернуться к редактированию", "edit-rejected-answer", editRejectedAnswer),
         ]
       }
       if (status.persistence === "session-only") {
         return [
-          body("Ответ доступен только до закрытия приложения."),
+          body("Ответ доступен в текущем сеансе и может исчезнуть после закрытия приложения."),
           action("Повторить сохранение", "retry-save", () => {
-            result.value = personalityMemory.save(completed)
+            const current = result.value
+            if (current.outcome !== "invalid" && current.persistence === "session-only") {
+              result.value = personalityMemory.save(completed)
+            }
           }),
         ]
       }
       return [body("Ответ сохранён.")]
     }).style({ gap: 12 }),
     action("На главную", "back-home", goHome, true)
-  ).style({ gap: 16 })).onBack(goHome), transition)
+  ).style({ gap: 16 })).onBack(() => {
+    if (result.value.outcome === "invalid") editRejectedAnswer()
+    else goHome()
+  }), transition)
 }
 
 function openMirror() {
@@ -176,7 +189,7 @@ function openOutcome(dilemma: Dilemma, initial: Position, session: ReflectionSes
     const completed = session.complete(decision, otherSide)
     if (!completed) return
 
-    confirmCompletion(dilemma, completed)
+    confirmCompletion(dilemma, session, completed)
   }
 
   const opposite = oppositePosition(initial)

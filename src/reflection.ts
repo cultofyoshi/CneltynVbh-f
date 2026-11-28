@@ -32,6 +32,7 @@ export function otherSideFor(dilemma: Dilemma, initial: Position) {
 export function createReflectionSession(dilemma: Dilemma, identifyCompletion = newCompletionIdentity) {
   let passage = startPassage(dilemma)
   let completed: CompletedPassage | null = null
+  let completionIdentity: CompletionIdentity | undefined
 
   const session = {
     reasoning: "",
@@ -42,8 +43,15 @@ export function createReflectionSession(dilemma: Dilemma, identifyCompletion = n
         session.reasoning = ""
         session.otherSideDraft = ""
         completed = null
+        completionIdentity = undefined
       }
       passage = choosePosition(passage, position)
+    },
+
+    reopenRejected(record: CompletedPassage): boolean {
+      if (completed !== record) return false
+      completed = null
+      return true
     },
 
     complete(decision: FinalDecision, otherSide: OtherSideAnswer): CompletedPassage | null {
@@ -51,8 +59,9 @@ export function createReflectionSession(dilemma: Dilemma, identifyCompletion = n
       if (completed || !initialPosition || !hasDraftText(session.reasoning)
         || (otherSide.skipped === false && !hasDraftText(otherSide.argument))) return null
 
+      completionIdentity ??= identifyCompletion()
       completed = {
-        ...identifyCompletion(),
+        ...completionIdentity,
         dilemmaId: passage.dilemmaId,
         category: dilemma.category,
         initialPosition,
