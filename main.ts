@@ -83,9 +83,10 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
       .named("home-shortcut-footer"))
   }
   return UIScreen(
-    ...(name === "home" ? [UIImage(asset("./assets/home-orbits-bottom.jpg")).style({
+    UIImage(asset("./assets/home-orbits-bottom.jpg")).style({
       position: "absolute", left: 0, right: 0, bottom: 0, height: 230, objectFit: "fill",
-    })] : []),
+      opacity: name === "home" ? 1 : 0.68,
+    }),
     UIScrollable(content).style({ flexGrow: name === "home" ? 0 : 1, flexShrink: 1, px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
     ...footer
   ).style({ bgColor: pageColor, pt: name === "home" ? "safe-top" : "comfort-top",
@@ -726,6 +727,16 @@ function homeCard(title: string, description: string, name: string, onTap: () =>
   })
 }
 
+const statisticsButton = UIButton(
+  UIRow(...[9, 15, 21].map(height =>
+    UIColumn().style({ width: 5, height, borderRadius: 2, bgColor: primaryText })
+  )).style({ gap: 4, alignItems: "flex-end" })
+).named("open-mirror").style({
+  width: 54, height: 54, borderRadius: 27, bgColor: accentColor,
+  justifyContent: "center", alignItems: "center",
+  $pressed: { bgColor: accentPressed, opacity: 0.86 },
+}).onClick(openMirror)
+
 Router.init(page("home", UIColumn(
   UIImage(asset("./assets/home-glow.jpg")).style({
     position: "absolute", top: 0, right: 0, left: 0, height: 400, objectFit: "fill",
@@ -743,6 +754,6 @@ Router.init(page("home", UIColumn(
     homeCard("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
       "open-classics", openClassics)
   ).style({ gap: 10 })
-).style({ gap: 12, position: "relative" }), { footer: UIColumn(action("Моя статистика", "open-mirror", openMirror)).style({
-  alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4,
+).style({ gap: 12, position: "relative" }), { footer: UIColumn(statisticsButton).style({
+  alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 8, pb: 4,
 }) }))
