@@ -31,7 +31,7 @@ function openDestination(name: string, title: string) {
   ).style({ gap: 20 })), { transition: "none" })
 }
 
-Router.init(page("home", "Парадокс", UIColumn(
+Router.init(page("home", "PARADOX", UIColumn(
   ...categories.map(category =>
     action(category.title, "open-" + category.id, () => openDestination(category.id, category.title))),
   action(randomTitle, "open-random", () => openDestination("random", randomTitle), true)
