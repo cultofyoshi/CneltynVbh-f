@@ -1,0 +1,184 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+import { dilemmas } from "../src/dilemmas.ts"
+
+const [, , bundlePath, headlessPath] = process.argv
+assert.ok(bundlePath && headlessPath, "Provide the compiled bundle and lecodes-headless dist/headless.js")
+const { createSession } = await import(pathToFileURL(resolve(headlessPath)))
+const bundle = await readFile(bundlePath, "utf8")
+const storageKey = "paradox.personality.memory.v1"
+const profiles = [
+  { name: "Android 320×480", width: 320, height: 480, safeArea: [24, 0, 48, 0], safeAreaBars: ["top", "bottom"] },
+  { name: "iPhone 390×844", width: 390, height: 844, safeArea: [59, 0, 34, 0] },
+]
+const firstReasoning = "  Сначала я проверяю доводы.\n\n" + "Подробная строка рассуждения. ".repeat(12) + "\nПоследний абзац.  "
+const argument = "  У другой стороны есть основания.\nВторая строка аргумента.  "
+const secondReasoning = "  Здесь я пересматриваю выбор.\nВторая строка рассуждения.  "
+const formatter = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+})
+
+function displayedTime(utc) {
+  const parts = Object.fromEntries(formatter.formatToParts(new Date(utc)).map(({ type, value }) => [type, value]))
+  return `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute}`
+}
+
+function requiredNode(session, target) {
+  const node = session.find(target)
+  assert.ok(node, `Missing ${target} on ${session.screenName()}`)
+  return node
+}
+
+async function tap(session, target, expectedScreen, keyboardOpen = false) {
+  const viewport = requiredNode(session, "page-scroll").rect
+  const rect = requiredNode(session, target).rect
+  const center = rect.y + rect.height / 2
+  if (target !== "open-mirror" && (center < viewport.y || center >= viewport.y + viewport.height)) {
+    await session.scroll(center - viewport.y - viewport.height / 2)
+  }
+  if (keyboardOpen) {
+    assert.equal(requiredNode(session, "page-scroll").rect.height, viewport.height, "Scrolling closed the keyboard")
+  }
+  await session.tap(target)
+  assert.equal(session.screenName(), expectedScreen, target)
+  if (keyboardOpen) {
+    assert.ok(requiredNode(session, "page-scroll").rect.height > viewport.height, target + " did not close the keyboard")
+  }
+}
+
+function screenText(session, text) {
+  assert.ok(requiredNode(session, text).text.includes(text))
+}
+
+async function openHistory(session, completed, revisions) {
+  await tap(session, "open-mirror", "mirror")
+  screenText(session, "Завершено дилемм: " + completed)
+  screenText(session, "Пересмотров позиции: " + revisions)
+  await tap(session, "open-history", "history")
+}
+
+async function openReasoning(session, entry, position) {
+  await tap(session, entry, "dilemma")
+  await tap(session, "choose-" + position, "counter-" + position)
+  await tap(session, "open-reasoning", "reasoning")
+}
+
+async function enter(session, target, value) {
+  const height = requiredNode(session, "page-scroll").rect.height
+  await session.type(target, value)
+  assert.equal(session.value(target), value)
+  assert.ok(requiredNode(session, "page-scroll").rect.height < height, target + " did not shrink the viewport")
+}
+
+async function verifyRecord(session, index, entry) {
+  const dilemma = dilemmas.find(dilemma => dilemma.id === entry.dilemmaId)
+  assert.ok(dilemma)
+  const position = letter => letter === "A" ? "А" : "Б"
+  const row = requiredNode(session, "history-row-" + index)
+  const rowText = row.children[0].children.map(node => node.text)
+  assert.ok(rowText.includes("№" + dilemma.id + " · " + dilemma.title))
+  assert.ok(rowText.includes(displayedTime(entry.completedAt)))
+  assert.ok(rowText.includes("Итоговая позиция · " + position(entry.finalPosition)))
+  assert.equal(rowText.includes("Позиция изменена"), entry.initialPosition !== entry.finalPosition)
+  await tap(session, "history-row-" + index, "history-record")
+  screenText(session, dilemma.title)
+  screenText(session, dilemma.question)
+  assert.equal(requiredNode(session, "completion-time").text, displayedTime(entry.completedAt))
+  screenText(session, "Исходная позиция · " + position(entry.initialPosition))
+  screenText(session, "Итоговая позиция · " + position(entry.finalPosition))
+  screenText(session, dilemma["position" + entry.initialPosition])
+  screenText(session, dilemma["position" + entry.finalPosition])
+  assert.equal(requiredNode(session, "record-reasoning").text, entry.reasoning)
+  assert.equal(requiredNode(session, "record-argument").text, entry.otherSideArgument ?? "Шаг пропущен")
+}
+
+for (const { name, ...profile } of profiles) {
+  // Only the storage bridge is replaced. Fresh runtimes share serialized values, never app objects.
+  const disk = new Map()
+  globalThis.__paradoxTestStorage = {
+    get: key => disk.get(key) ?? null,
+    set: (key, value) => disk.set(key, value),
+    remove: key => disk.delete(key),
+  }
+  const launch = () => createSession(
+    "Object.assign(_creatorStorage, globalThis.__paradoxTestStorage);\n" + bundle,
+    profile,
+  )
+  let session = await launch()
+  try {
+    await openHistory(session, 0, 0)
+    screenText(session, "Здесь появятся завершённые дилеммы")
+    await tap(session, "back", "mirror")
+    await tap(session, "back-home", "home")
+    await openReasoning(session, "open-IDENTITY", "A")
+    await enter(session, "reasoning-input", firstReasoning)
+    await tap(session, "reasoning-next", "other-side", true)
+    await enter(session, "other-side-input", argument)
+    await tap(session, "back", "reasoning", true)
+    assert.equal(session.value("reasoning-input"), firstReasoning)
+    await tap(session, "reasoning-next", "other-side")
+    assert.equal(session.value("other-side-input"), argument)
+    await enter(session, "other-side-input", argument)
+    await tap(session, "other-side-next", "outcome", true)
+    await tap(session, "keep-position", "confirmation")
+    screenText(session, "Ответ сохранён.")
+    await tap(session, "back-home", "home")
+
+    await openReasoning(session, "open-random", "B")
+    await enter(session, "reasoning-input", secondReasoning)
+    await tap(session, "back", "counter-B", true)
+    await tap(session, "open-reasoning", "reasoning")
+    assert.equal(session.value("reasoning-input"), secondReasoning)
+    await tap(session, "reasoning-next", "other-side")
+    await enter(session, "other-side-input", "Черновик для проверки пропуска.\nВторая строка.")
+    await tap(session, "skip-other-side", "outcome", true)
+    await tap(session, "change-position", "confirmation")
+    screenText(session, "Ответ сохранён.")
+    await tap(session, "back-home", "home")
+    const { version, entries: [first, second, ...extras] } = JSON.parse(disk.get(storageKey))
+    assert.equal(version, 1)
+    assert.equal(extras.length, 0)
+    assert.notEqual(first.id, second.id)
+    assert.ok(Date.parse(second.completedAt) >= Date.parse(first.completedAt))
+    assert.equal(first.reasoning, firstReasoning)
+    assert.equal(first.otherSideArgument, argument)
+    assert.deepEqual([first.initialPosition, first.finalPosition, first.skippedOtherSide], ["A", "A", false])
+    assert.equal(second.reasoning, secondReasoning)
+    assert.equal(Object.hasOwn(second, "otherSideArgument"), false)
+    assert.deepEqual([second.initialPosition, second.finalPosition, second.skippedOtherSide], ["B", "A", true])
+    await openHistory(session, 2, 1)
+    screenText(session, "Позиция изменена")
+    await verifyRecord(session, 0, second)
+    await tap(session, "back-to-history", "history")
+    await verifyRecord(session, 1, first)
+    assert.deepEqual(session.warnings, [])
+
+    session.dispose()
+    session = await launch()
+    await openHistory(session, 2, 1)
+    await verifyRecord(session, 1, first)
+    await tap(session, "back-to-history", "history")
+    await verifyRecord(session, 0, second)
+    await tap(session, "delete-record", "history-record")
+    await tap(session, "cancel-delete", "history-record")
+    assert.equal(JSON.parse(disk.get(storageKey)).entries.length, 2)
+    await tap(session, "delete-record", "history-record")
+    await tap(session, "confirm-delete", "history")
+    screenText(session, "Запись удалена.")
+    assert.deepEqual(JSON.parse(disk.get(storageKey)).entries, [first])
+    assert.equal(session.find("history-row-1"), null)
+    assert.deepEqual(session.warnings, [])
+
+    session.dispose()
+    session = await launch()
+    await openHistory(session, 1, 0)
+    await verifyRecord(session, 0, first)
+    assert.deepEqual(session.warnings, [])
+    console.log(name + ": два прохождения, два перезапуска рантайма и удаление проверены")
+  } finally {
+    session.dispose()
+    delete globalThis.__paradoxTestStorage
+  }
+}
