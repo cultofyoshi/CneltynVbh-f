@@ -95,6 +95,67 @@ async function verifyRecord(session, index, entry) {
   assert.equal(requiredNode(session, "record-argument").text, entry.otherSideArgument ?? "Шаг пропущен")
 }
 
+async function verifyQuestionTimelines(session) {
+  await tap(session, "open-mirror", "mirror")
+  screenText(session, "Завершено дилемм: 4")
+  screenText(session, "Пересмотров позиции: 1")
+  await tap(session, "open-answer-changes", "answer-changes")
+  screenText(session, "Дилеммы")
+  screenText(session, "Популярные дилеммы")
+  await tap(session, "changes-dilemma-02", "question-timeline")
+  screenText(session, "Здесь появится сравнение после следующего ответа")
+  assert.equal(session.find("timeline-row-1"), null)
+  await tap(session, "back", "answer-changes")
+  await tap(session, "changes-dilemma-01", "question-timeline")
+  assert.equal(session.find("timeline-row-3"), null)
+  await tap(session, "timeline-row-0", "history-record")
+  assert.equal(requiredNode(session, "record-reasoning").text, "Первое рассуждение.")
+  await tap(session, "back-to-history", "question-timeline")
+  await tap(session, "timeline-row-1", "history-record")
+  screenText(session, "Итоговая позиция изменилась с А на Б")
+  assert.equal(requiredNode(session, "record-reasoning").text, secondReasoning)
+  assert.equal(requiredNode(session, "record-argument").text, "Шаг пропущен")
+  await tap(session, "back-to-history", "question-timeline")
+  await tap(session, "timeline-row-2", "history-record")
+  screenText(session, "Итоговая позиция осталась прежней")
+  assert.equal(requiredNode(session, "record-reasoning").text, "Третье рассуждение.")
+  await tap(session, "delete-record", "history-record")
+  await tap(session, "confirm-delete", "question-timeline")
+  screenText(session, "Запись удалена.")
+  assert.equal(session.find("timeline-row-2"), null)
+  await tap(session, "back", "answer-changes")
+  const updated = requiredNode(session, "changes-dilemma-01")
+  assert.ok(updated.children[0].children.some(node => node.text === "Попыток: 2"))
+  await tap(session, "changes-classic-theseus", "question-timeline")
+  await tap(session, "timeline-row-1", "classic-answer")
+  screenText(session, "Предыдущий ответ")
+  screenText(session, "Текущий ответ")
+  assert.equal(requiredNode(session, "classic-previous-answer").text, firstReasoning)
+  assert.equal(requiredNode(session, "classic-saved-answer").text, secondReasoning)
+  assert.equal(requiredNode(session, "classic-saved-addition").text, argument)
+}
+
+function seedQuestionTimelines(disk) {
+  const old = "2026-11-28T13:00:00.000Z"
+  const newer = "2026-11-28T14:00:00.000Z"
+  const skipped = { skippedOtherSide: true }
+  disk.set(storageKey, JSON.stringify({ version: 1, entries: [
+    { id: "one", dilemmaId: "01", category: "IDENTITY", completedAt: old, initialPosition: "A",
+      finalPosition: "A", reasoning: "Первое рассуждение.", ...skipped },
+    { id: "two", dilemmaId: "01", category: "IDENTITY", completedAt: newer, initialPosition: "A",
+      finalPosition: "B", reasoning: secondReasoning, ...skipped },
+    { id: "three", dilemmaId: "01", category: "IDENTITY", completedAt: newer, initialPosition: "B",
+      finalPosition: "B", reasoning: "Третье рассуждение.", ...skipped },
+    { id: "other", dilemmaId: "02", category: "IDENTITY", completedAt: old, initialPosition: "A",
+      finalPosition: "A", reasoning: "Другая дилемма.", ...skipped },
+  ] }))
+  disk.set(classicKey, JSON.stringify({ version: 1, entries: [
+    { id: "c-one", experimentId: "theseus", completedAt: old, answer: firstReasoning },
+    { id: "c-two", experimentId: "theseus", completedAt: newer, answer: secondReasoning, addition: argument },
+    { id: "c-other", experimentId: "mary", completedAt: old, answer: "Другой эксперимент." },
+  ] }))
+}
+
 for (const { name, ...profile } of profiles) {
   // Only the storage bridge is replaced. Fresh runtimes share serialized values, never app objects.
   const disk = new Map()
@@ -113,6 +174,11 @@ for (const { name, ...profile } of profiles) {
   )
   let session = await launch()
   try {
+    await tap(session, "open-mirror", "mirror")
+    await tap(session, "open-answer-changes", "answer-changes")
+    screenText(session, "Заверши дилемму или мысленный эксперимент")
+    await tap(session, "back", "mirror")
+    await tap(session, "back-home", "home")
     await openHistory(session, 0, 0)
     screenText(session, "Здесь появятся завершённые дилеммы")
     await tap(session, "back", "mirror")
@@ -185,6 +251,9 @@ for (const { name, ...profile } of profiles) {
     await tap(session, "back", "mirror")
     await tap(session, "back-home", "home")
     await tap(session, "open-classics", "classics")
+    const cardTitles = ["theseus", "heap", "trolley", "mary", "experience-machine", "chinese-room"]
+      .map(id => requiredNode(session, "classic-" + id).children[0].children[0])
+    assert.equal(new Set(cardTitles.map(node => node.rect.x)).size, 1, "Classic cards have different left indents")
     await tap(session, "classic-theseus", "classic-experiment")
     await enter(session, "classic-input", firstReasoning)
     await tap(session, "classic-next", "classic-follow-up", true)
@@ -215,7 +284,12 @@ for (const { name, ...profile } of profiles) {
     assert.equal(requiredNode(session, "classic-saved-answer").text, firstReasoning)
     assert.equal(requiredNode(session, "classic-saved-addition").text, argument)
     assert.deepEqual(session.warnings, [])
-    console.log(name + ": основной маршрут, восстановление записей и повтор записи эксперимента проверены")
+    session.dispose()
+    seedQuestionTimelines(disk)
+    session = await launch()
+    await verifyQuestionTimelines(session)
+    assert.deepEqual(session.warnings, [])
+    console.log(name + ": восстановление записей, выравнивание карточек и хронология проверены")
   } finally {
     session.dispose()
     delete globalThis.__paradoxTestStorage

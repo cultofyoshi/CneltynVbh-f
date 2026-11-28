@@ -1,9 +1,10 @@
+import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
 import { buildPersonalityProfile, mirrorObservations } from "./src/personalityProfile"
 import { newestPassages, reasoningPreview } from "./src/history"
 import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
-import { createClassicAnswer } from "./src/classicMemory"
+import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
 import { categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
@@ -190,53 +191,60 @@ function completionTime(completedAt: string) {
     .style({ fontSize: 15, color: "#b8b0c4" }).named("completion-time")
 }
 
+function openPassageRecord(id: string, onRemoved: (message: string) => void,
+  backLabel = "К истории", comparison = "") {
+  const entry = personalityMemory.getAll().find(record => record.id === id)
+  const dilemma = entry && dilemmas.find(item => item.id === entry.dilemmaId)
+  if (!entry || !dilemma) return
+
+  const confirming = signal(false)
+  function removeRecord() {
+    if (!confirming.value) return
+    confirming.value = false
+    const removal = personalityMemory.remove(id)
+    onRemoved(removal.persistence === "session-only"
+      ? "Запись удалена в текущем сеансе и может вернуться после перезапуска."
+      : "Запись удалена.")
+    Router.pop(-1, transition)
+  }
+  function goBack() {
+    if (confirming.value) confirming.value = false
+    else Router.pop(-1, transition)
+  }
+
+  Router.push(page("history-record", UIColumn(
+    metadata(dilemma),
+    heading(dilemma.title),
+    completionTime(entry.completedAt),
+    body(dilemma.question),
+    body("Исходная позиция · " + positionLabel(entry.initialPosition)),
+    body(positionText(dilemma, entry.initialPosition)),
+    body("Итоговая позиция · " + positionLabel(entry.finalPosition)),
+    body(positionText(dilemma, entry.finalPosition)),
+    ...(comparison ? [body(comparison)] : []),
+    body("Твоё рассуждение"),
+    body(entry.reasoning).named("record-reasoning"),
+    body("Аргумент за другую сторону"),
+    body(entry.skippedOtherSide ? "Шаг пропущен" : entry.otherSideArgument ?? "").named("record-argument"),
+    UIColumn(() => confirming.value ? [
+      body("Удалить это прохождение из истории?"),
+      action("Подтвердить удаление", "confirm-delete", removeRecord),
+      action("Отмена", "cancel-delete", () => { confirming.value = false }),
+    ] : [
+      action("Удалить запись", "delete-record", () => { confirming.value = true }),
+    ]).style({ gap: 12 }),
+    action(backLabel, "back-to-history", goBack)
+  ).style({ gap: 16 })).onBack(goBack), transition)
+}
+
+function deletionNotice(notice: { value: string }) {
+  return UIColumn(() => notice.value ? [body(notice.value).style({ py: 8 })] : [])
+    .style({ px: 20, flexShrink: 0 })
+}
+
 function openHistory() {
   const records = signal<CompletedPassage[]>([])
   const notice = signal("")
-
-  function openRecord(id: string) {
-    const entry = personalityMemory.getAll().find(record => record.id === id)
-    const dilemma = entry && dilemmas.find(item => item.id === entry.dilemmaId)
-    if (!entry || !dilemma) return
-
-    const confirming = signal(false)
-    function removeRecord() {
-      if (!confirming.value) return
-      confirming.value = false
-      const removal = personalityMemory.remove(id)
-      notice.value = removal.persistence === "session-only"
-        ? "Запись удалена в текущем сеансе и может вернуться после перезапуска."
-        : "Запись удалена."
-      Router.pop(-1, transition)
-    }
-    function goBack() {
-      if (confirming.value) confirming.value = false
-      else Router.pop(-1, transition)
-    }
-
-    Router.push(page("history-record", UIColumn(
-      metadata(dilemma),
-      heading(dilemma.title),
-      completionTime(entry.completedAt),
-      body(dilemma.question),
-      body("Исходная позиция · " + positionLabel(entry.initialPosition)),
-      body(positionText(dilemma, entry.initialPosition)),
-      body("Итоговая позиция · " + positionLabel(entry.finalPosition)),
-      body(positionText(dilemma, entry.finalPosition)),
-      body("Твоё рассуждение"),
-      body(entry.reasoning).named("record-reasoning"),
-      body("Аргумент за другую сторону"),
-      body(entry.skippedOtherSide ? "Шаг пропущен" : entry.otherSideArgument ?? "").named("record-argument"),
-      UIColumn(() => confirming.value ? [
-        body("Удалить это прохождение из истории?"),
-        action("Подтвердить удаление", "confirm-delete", removeRecord),
-        action("Отмена", "cancel-delete", () => { confirming.value = false }),
-      ] : [
-        action("Удалить запись", "delete-record", () => { confirming.value = true }),
-      ]).style({ gap: 12 }),
-      action("К истории", "back-to-history", goBack)
-    ).style({ gap: 16 })).onBack(goBack), transition)
-  }
 
   const screen = page("history", UIColumn(
     heading("История"),
@@ -255,15 +263,93 @@ function openHistory() {
           ] : []),
           UIText(reasoningPreview(entry.reasoning)).style({ color: "#e1dce9", fontSize: 16 })
         ).style({ flexShrink: 1, alignSelf: "stretch", gap: 6 })
-        return action(card, "history-row-" + index, () => openRecord(entry.id))
+        return action(card, "history-row-" + index, () => openPassageRecord(entry.id, message => { notice.value = message }))
       })).style({ gap: 12 }),
     back("К статистике")
-  ).style({ gap: 16 }), UIColumn(() => notice.value ? [
-    body(notice.value).style({ py: 8 }),
-  ] : []).style({ px: 20, flexShrink: 0 })).onOpen(() => {
+  ).style({ gap: 16 }), deletionNotice(notice)).onOpen(() => {
     records.value = newestPassages(personalityMemory.getAll())
   })
   Router.push(screen, transition)
+}
+
+const nextComparison = "Здесь появится сравнение после следующего ответа"
+
+function openAnswerChanges() {
+  const groups = signal(groupAnswerHistory([], []))
+  Router.push(page("answer-changes", UIColumn(
+    heading("Как менялись мои ответы"),
+    UIColumn(() => {
+      const { dilemmas: dilemmaGroups, classics: classicGroups } = groups.value
+      if (dilemmaGroups.length === 0 && classicGroups.length === 0) {
+        return [body("Заверши дилемму или мысленный эксперимент, чтобы увидеть ответы здесь.")]
+      }
+      return [
+        ...(dilemmaGroups.length === 0 ? [] : [
+          heading("Дилеммы").style({ fontSize: 22 }),
+          ...dilemmaGroups.map(group => {
+            const dilemma = dilemmas.find(item => item.id === group.id)
+            return dilemma ? action(classicCard(dilemma.title, body("Попыток: " + group.count),
+              completionTime(group.lastAnsweredAt)), "changes-dilemma-" + group.id,
+              () => openQuestionTimeline({ kind: "dilemma", item: dilemma })) : null
+          }),
+        ]),
+        ...(classicGroups.length === 0 ? [] : [
+          heading("Популярные дилеммы").style({ fontSize: 22 }),
+          ...classicGroups.map(group => {
+            const experiment = classicExperiments.find(item => item.id === group.id)
+            return experiment ? action(classicCard(experiment.title, body("Попыток: " + group.count),
+              completionTime(group.lastAnsweredAt)), "changes-classic-" + group.id,
+              () => openQuestionTimeline({ kind: "classic", item: experiment })) : null
+          }),
+        ]),
+      ]
+    }).style({ gap: 12 }),
+    back("К статистике")
+  ).style({ gap: 16 })).onOpen(() => {
+    groups.value = groupAnswerHistory(personalityMemory.getAll(), classicMemory.getAll())
+  }), transition)
+}
+
+type TimelineQuestion = { kind: "dilemma"; item: Dilemma } | { kind: "classic"; item: ClassicExperiment }
+
+function openQuestionTimeline(question: TimelineQuestion) {
+  const passages = signal<CompletedPassage[]>([])
+  const answers = signal<ClassicAnswer[]>([])
+  const notice = signal("")
+
+  Router.push(page("question-timeline", UIColumn(
+    heading(question.item.title),
+    UIColumn(() => {
+      const orderedPassages = passages.value
+      const orderedAnswers = answers.value
+      const count = question.kind === "dilemma" ? orderedPassages.length : orderedAnswers.length
+      if (count === 0) return [body("Для этого вопроса пока нет ответов.")]
+      const rows = question.kind === "dilemma"
+        ? orderedPassages.map((entry, index) => {
+          const previous = orderedPassages[index - 1]
+          const comparison = previous ? positionComparison(previous.finalPosition, entry.finalPosition) : ""
+          return action(classicCard("Попытка " + (index + 1), completionTime(entry.completedAt),
+            body(reasoningPreview(entry.reasoning)), ...(comparison ? [body(comparison)] : [])),
+          "timeline-row-" + index, () => openPassageRecord(entry.id, message => { notice.value = message },
+            "К попыткам", comparison))
+        })
+        : orderedAnswers.map((entry, index) => action(
+          classicCard("Попытка " + (index + 1), completionTime(entry.completedAt), body(reasoningPreview(entry.answer))),
+          "timeline-row-" + index,
+          () => openClassicRecord(entry.id, "К попыткам", orderedAnswers[index - 1])
+        ))
+      return count === 1 ? [...rows, body(nextComparison)] : rows
+    }).style({ gap: 12 }),
+    back("К списку вопросов")
+  ).style({ gap: 16 }), deletionNotice(notice)).onOpen(() => {
+    if (question.kind === "dilemma") {
+      passages.value = chronologicalAttempts(personalityMemory.getAll()
+        .filter(entry => entry.dilemmaId === question.item.id))
+    } else {
+      answers.value = chronologicalAttempts(classicMemory.getAll()
+        .filter(entry => entry.experimentId === question.item.id))
+    }
+  }), transition)
 }
 
 function openMirror() {
@@ -275,6 +361,7 @@ function openMirror() {
     UIText(() => "Пересмотров позиции: " + profile.value.revisions)
       .style({ color: "#e1dce9", fontSize: 18 }),
     action("История", "open-history", openHistory),
+    action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     UIColumn(() => mirrorObservations(profile.value).map(body)).style({ gap: 16 }),
     action("На главную", "back-home", goHome)
   ).style({ gap: 16 })).onOpen(() => {
@@ -343,21 +430,35 @@ function openClassicAnswers() {
       const experiment = classicExperiments.find(item => item.id === entry.experimentId)
       if (!experiment) return null
       return action(classicCard(experiment.title, completionTime(entry.completedAt),
-        body(reasoningPreview(entry.answer))), "classic-answer-" + index, () => {
-        Router.push(page("classic-answer", UIColumn(
-          heading(experiment.title),
-          completionTime(entry.completedAt),
-          body(experiment.question),
-          body(entry.answer).named("classic-saved-answer"),
-          ...(entry.addition === undefined ? [] : [
-            body(experiment.followUp),
-            body(entry.addition).named("classic-saved-addition"),
-          ]),
-          back("К моим ответам")
-        ).style({ gap: 16 })), transition)
-      })
+        body(reasoningPreview(entry.answer))), "classic-answer-" + index, () => openClassicRecord(entry.id))
     })),
     back("К подборке")
+  ).style({ gap: 16 })), transition)
+}
+
+function openClassicRecord(id: string, backLabel = "К моим ответам", previous?: ClassicAnswer) {
+  const entry = classicMemory.getAll().find(item => item.id === id)
+  const experiment = entry && classicExperiments.find(item => item.id === entry.experimentId)
+  if (!entry || !experiment) return
+
+  function answerContent(answer: ClassicAnswer, label?: string) {
+    return UIColumn(
+      ...(label ? [heading(label).style({ fontSize: 22 })] : []),
+      completionTime(answer.completedAt),
+      body(answer.answer).named(label === "Предыдущий ответ" ? "classic-previous-answer" : "classic-saved-answer"),
+      ...(answer.addition === undefined ? [] : [
+        body(experiment.followUp),
+        body(answer.addition).named(label === "Предыдущий ответ" ? "classic-previous-addition" : "classic-saved-addition"),
+      ])
+    ).style({ gap: 12 })
+  }
+
+  Router.push(page("classic-answer", UIColumn(
+    heading(experiment.title),
+    body(experiment.question),
+    ...(previous ? [answerContent(previous, "Предыдущий ответ")] : []),
+    answerContent(entry, previous ? "Текущий ответ" : undefined),
+    back(backLabel)
   ).style({ gap: 16 })), transition)
 }
 
@@ -365,7 +466,7 @@ function classicCard(title: string, ...details: ReturnType<typeof UIText>[]) {
   return UIColumn(
     UIText(title).style({ color: "#ffffff", fontSize: 18, fontWeight: 700 }),
     ...details
-  ).style({ flexShrink: 1, alignSelf: "stretch", gap: 6 })
+  ).style({ flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: "stretch", gap: 6 })
 }
 
 function openClassicExperiment(experiment: ClassicExperiment) {
