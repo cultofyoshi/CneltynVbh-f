@@ -6,7 +6,7 @@ import { newestPassages, reasoningPreview } from "./src/history"
 import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
 import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
 import { categoryDescriptions, categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
-import { counterargumentFor, pickDilemma, type Position } from "./src/passage"
+import { counterargumentFor, createCategoryDilemmaPicker, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
 const categories = Object.keys(categoryTitles) as Category[]
@@ -21,6 +21,7 @@ const accentText = "#e4b6dc"
 const gutter = 20
 const surfaceRadius = 20
 const transition = { transition: "none" } as const
+const nextCategoryDilemma = createCategoryDilemmaPicker()
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
@@ -521,7 +522,8 @@ function openCounterargument(dilemma: Dilemma, position: Position, session: Pass
 }
 
 function openDilemma(category?: Category) {
-  startDilemma(pickDilemma(Math.random(), category), category ? { fromCategories: true } : {})
+  const dilemma = category ? nextCategoryDilemma(category) : pickDilemma(Math.random())
+  startDilemma(dilemma, category ? { fromCategories: true } : {})
 }
 
 function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {

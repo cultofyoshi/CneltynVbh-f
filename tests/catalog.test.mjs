@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { categoryTitles, dilemmas } from "../src/dilemmas.ts"
-import { choosePosition, counterargumentFor, pickDilemma, startPassage } from "../src/passage.ts"
+import { choosePosition, counterargumentFor, createCategoryDilemmaPicker, pickDilemma, startPassage } from "../src/passage.ts"
 
 test("catalog has 21 complete entries with stable IDs", () => {
   assert.deepEqual(dilemmas.map(dilemma => dilemma.id),
@@ -32,6 +32,32 @@ test("random entry selection spans the entire catalog", () => {
   assert.equal(pickDilemma(0), dilemmas[0])
   assert.equal(pickDilemma(1 - Number.EPSILON), dilemmas.at(-1))
   dilemmas.forEach((dilemma, i) => assert.equal(pickDilemma((i + 0.5) / dilemmas.length), dilemma))
+})
+
+test("category picker visits every dilemma once and changes at the cycle boundary", () => {
+  const picker = createCategoryDilemmaPicker(() => 0)
+  const expected = dilemmas.filter(dilemma => dilemma.category === "IDENTITY")
+  const firstCycle = expected.map(() => picker("IDENTITY"))
+  assert.equal(new Set(firstCycle.map(dilemma => dilemma.id)).size, 3)
+  const next = picker("IDENTITY")
+  assert.notEqual(next.id, firstCycle.at(-1).id)
+})
+
+test("category picker keeps independent progress and supports singleton categories", () => {
+  const picker = createCategoryDilemmaPicker(() => 0)
+  const baseline = createCategoryDilemmaPicker(() => 0)
+  const morality = dilemmas.filter(dilemma => dilemma.category === "MORALITY")
+  const firstIdentity = picker("IDENTITY")
+  assert.equal(firstIdentity.id, baseline("IDENTITY").id)
+  picker("MORALITY")
+  picker("MORALITY")
+  assert.equal(picker("IDENTITY").id, baseline("IDENTITY").id)
+  assert.equal(picker("IDENTITY").id, baseline("IDENTITY").id)
+
+  const singleton = createCategoryDilemmaPicker(() => 0, [morality[0]])
+  assert.equal(singleton("MORALITY").id, morality[0].id)
+  assert.equal(singleton("MORALITY").id, morality[0].id)
+  assert.equal(firstIdentity.category, "IDENTITY")
 })
 
 test("both positions return their own counterargument", () => {
