@@ -12,6 +12,13 @@ export function pickDilemma(sample: number, category?: Category): Dilemma {
   return candidates[Math.floor(sample * candidates.length)]
 }
 
+export function pickDifferentDilemma(sample: number, previousId: string): Dilemma {
+  const alternatives = dilemmas.filter(dilemma => dilemma.id !== previousId)
+  return alternatives.length > 0
+    ? alternatives[Math.floor(sample * alternatives.length)]
+    : pickDilemma(sample)
+}
+
 /** Creates independent shuffled cycles for category entry. The random source is injectable for tests. */
 export function createCategoryDilemmaPicker(
   random: () => number = Math.random,

@@ -6,7 +6,7 @@ import { newestPassages, reasoningPreview } from "./src/history"
 import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
 import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
 import { categoryDescriptions, categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
-import { counterargumentFor, createCategoryDilemmaPicker, pickDilemma, type Position } from "./src/passage"
+import { counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, pickDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
 const categories = Object.keys(categoryTitles) as Category[]
@@ -22,6 +22,7 @@ const gutter = 20
 const surfaceRadius = 20
 const transition = { transition: "none" } as const
 const nextCategoryDilemma = createCategoryDilemmaPicker()
+const homeDilemma = signal(pickDilemma(Math.random()))
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
@@ -113,6 +114,7 @@ function positionText(dilemma: Dilemma, position: Position) {
 }
 
 function goHome() {
+  homeDilemma.value = pickDifferentDilemma(Math.random(), homeDilemma.value.id)
   Router.pop(0, transition)
 }
 
@@ -554,7 +556,7 @@ function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
   }
 
   const screen = page("dilemma", UIColumn(
-    UIColumn(metadata(dilemma), heading(dilemma.title)).style({ gap: 5 }),
+    UIColumn(metadata(dilemma), heading(dilemma.title).named("dilemma-title")).style({ gap: 5 }),
     body(dilemma.question),
     positionCard(dilemma, "A", () => pick("A")),
     positionCard(dilemma, "B", () => pick("B")),
@@ -744,8 +746,10 @@ const statisticsButton = UIButton(UIRow(
 
 const startButton = action(UIColumn(
   heading("Случайная дилемма").style({ fontSize: 23, lineHeight: 27 }),
-  caption("Открыть случайный вопрос").style({ color: "#f5e2f0" })
-).style({ width: "100%", flexShrink: 1, gap: 4 }), "open-random", () => openDilemma(), true)
+  UIText(() => homeDilemma.value.title).named("random-dilemma-title")
+    .style({ color: "#f5e2f0", fontSize: 17, lineHeight: 22, flexShrink: 1 })
+).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 4 }), "open-random",
+() => startDilemma(homeDilemma.value, {}), true)
   .style({ mx: -homeActionInset, px: homeActionInset, py: 16, minHeight: 88,
     bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } })
 

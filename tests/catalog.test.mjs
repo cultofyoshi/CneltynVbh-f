@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { categoryTitles, dilemmas } from "../src/dilemmas.ts"
-import { choosePosition, counterargumentFor, createCategoryDilemmaPicker, pickDilemma, startPassage } from "../src/passage.ts"
+import { choosePosition, counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, pickDilemma, startPassage } from "../src/passage.ts"
 
 test("catalog has 21 complete entries with stable IDs", () => {
   assert.deepEqual(dilemmas.map(dilemma => dilemma.id),
@@ -32,6 +32,21 @@ test("random entry selection spans the entire catalog", () => {
   assert.equal(pickDilemma(0), dilemmas[0])
   assert.equal(pickDilemma(1 - Number.EPSILON), dilemmas.at(-1))
   dilemmas.forEach((dilemma, i) => assert.equal(pickDilemma((i + 0.5) / dilemmas.length), dilemma))
+})
+
+test("returning to home can select a new random prompt without repeating the previous one", () => {
+  for (const previous of dilemmas) {
+    const next = pickDifferentDilemma(0, previous.id)
+    assert.notEqual(next.id, previous.id)
+    assert.equal(next, dilemmas.find(dilemma => dilemma.id !== previous.id))
+  }
+})
+
+test("the example home prompt is a real catalog dilemma", () => {
+  const index = dilemmas.findIndex(dilemma => dilemma.title === "Кому принадлежат твои обещания?")
+  const example = dilemmas[index]
+  assert.ok(example)
+  assert.equal(pickDilemma(index / dilemmas.length), example)
 })
 
 test("category picker visits every dilemma once and changes at the cycle boundary", () => {
