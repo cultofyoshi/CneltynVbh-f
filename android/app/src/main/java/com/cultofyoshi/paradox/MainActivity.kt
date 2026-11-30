@@ -24,7 +24,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         viewModel = ViewModelProvider(this)[AppViewModel::class.java]
-        setContentView(LeCodesView(engine = viewModel.engine, context = applicationContext))
+        // LeCodesView builds native input widgets that need the Activity's AppCompat theme.
+        // applicationContext has no Activity theme and causes InputView ThemeUtils errors.
+        setContentView(LeCodesView(engine = viewModel.engine, context = this))
 
         viewModel.engine.setLanguage(resources.configuration.locales[0]?.language ?: "en")
 

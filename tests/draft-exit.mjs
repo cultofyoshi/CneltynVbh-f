@@ -44,11 +44,12 @@ async function openClassics(session, experiment) {
 }
 
 async function cancelThenExit(session, fieldName, draft) {
-  await tap(session, "back-home", session.screenName(), true)
+  const draftScreen = session.screenName()
+  await tap(session, "back-home", "draft-exit-confirmation", true)
   assert.ok(session.find("Выйти из прохождения?"))
-  await tap(session, "stay-with-draft", session.screenName())
+  await tap(session, "stay-with-draft", draftScreen)
   assert.equal(session.value(fieldName), draft)
-  await tap(session, "back-home", session.screenName())
+  await tap(session, "back-home", "draft-exit-confirmation")
   assert.ok(session.find("Выйти из прохождения?"), "Confirmation must be reusable after cancelling")
   await tap(session, "discard-and-go-home", "home")
   assert.equal(session.find("Выйти из прохождения?"), null)

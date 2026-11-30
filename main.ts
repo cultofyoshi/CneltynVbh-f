@@ -59,6 +59,7 @@ type PageOptions = {
   footer?: ReturnType<typeof UIColumn>
   hasDraft?: () => boolean
   beforeHome?: () => void
+  showHomeShortcut?: boolean
 }
 
 function homeShortcut(options: PageOptions) {
@@ -73,16 +74,19 @@ function homeShortcut(options: PageOptions) {
     })
     .onClick(() => {
       options.beforeHome?.()
-      if (options.hasDraft?.()) leaveDraftDialog.show()
+      if (options.hasDraft?.()) confirmDraftExit(
+        "Выйти на главную", "discard-and-go-home", goHome)
       else goHome()
     })
 }
 
 function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
   const footer = options.footer ? [options.footer] : []
-  footer.push(UIColumn(homeShortcut(options))
-    .style({ alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4 })
-    .named("home-shortcut-footer"))
+  if (options.showHomeShortcut !== false) {
+    footer.push(UIColumn(homeShortcut(options))
+      .style({ alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4 })
+      .named("home-shortcut-footer"))
+  }
   return UIScreen(
     UIImage(asset("./assets/home-orbits-bottom.jpg")).style({
       position: "absolute", left: 0, right: 0, bottom: 0, height: 230, objectFit: "fill",
@@ -118,27 +122,16 @@ function goHome() {
   Router.pop(0, transition)
 }
 
-function draftExitDialog(label: string, name: string, onDiscard: () => void) {
-  const dialog = UIModal(
-    heading("Выйти из прохождения?").style({ fontSize: 22 }),
-    body("Черновик будет потерян."),
-    action("Остаться", "stay-with-draft", () => dialog.hide(), true),
-    action(label, name, () => {
-      dialog.hide()
-      onDiscard()
-    })
-  ).style({ left: 20, right: 20, p: 18, gap: 12, borderRadius: 24, bgColor: surfaceColor })
-    .transition({ duration: 0, opacity: 0 })
-  return dialog
+function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
+  Router.push(page("draft-exit-confirmation", UIColumn(
+    intro("Выйти из прохождения?", "Черновик будет потерян."),
+    action("Остаться", "stay-with-draft", () => Router.pop(-1, transition)),
+    action(label, name, onDiscard, true)
+  ).style({ gap: 16 }), { showHomeShortcut: false }), transition)
 }
 
-const leaveDraftDialog = draftExitDialog("Выйти на главную", "discard-and-go-home", goHome)
-const returnToRecordDialog = draftExitDialog("Вернуться к записи", "discard-and-return", () => Router.pop(-1, transition))
-const returnToCategoriesDialog = draftExitDialog("Вернуться к категориям", "discard-and-return-to-categories",
-  () => Router.pop(-1, transition))
-
 function leaveRepeat(hasDraft: boolean) {
-  if (hasDraft) returnToRecordDialog.show()
+  if (hasDraft) confirmDraftExit("Вернуться к записи", "discard-and-return", () => Router.pop(-2, transition))
   else Router.pop(-1, transition)
 }
 
@@ -159,6 +152,7 @@ function validationText(text: string) {
 
 function draftField(name: string, placeholder: string, value: string, update: (text: string) => void) {
   const message = signal("")
+  let storedValue = value
   const input = UITextArea().style({
     minHeight: 92, maxHeight: 168, px: 12, py: 12, fontSize: 19,
     bgColor: surfaceColor, color: "#ffffff", borderRadius: surfaceRadius,
@@ -168,19 +162,26 @@ function draftField(name: string, placeholder: string, value: string, update: (t
 
   input.value = value
   input.onChange(text => {
+    storedValue = text
     update(text)
     message.value = ""
   })
 
   function leave() {
-    update(input.value)
+    storedValue = input.value
+    update(storedValue)
     input.blur()
+  }
+
+  function restore() {
+    input.value = storedValue
   }
 
   return {
     content: UIColumn(input, UIColumn(() => message.value ? [validationText(message.value)] : []))
       .style({ gap: 4 }),
     leave,
+    restore,
     read(prompt: string) {
       const text = input.value
       if (!hasDraftText(text)) {
@@ -198,7 +199,7 @@ type PassageFlow = ReflectionSession & { repeat?: RepeatAttempt }
 function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlow) {
   const field = draftField("reasoning-input", "Твоё обоснование", session.reasoning,
     text => { session.reasoning = text })
-  Router.push(page("reasoning", UIColumn(
+  const screen = page("reasoning", UIColumn(
     intro("Своё рассуждение", "Почему ты выбрал эту позицию?"),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
     field.content,
@@ -208,14 +209,16 @@ function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlo
       }
     }, true),
     back("К контраргументу", field.leave)
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave }), transition)
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave })
+    .onOpen(field.restore)
+  Router.push(screen, transition)
 }
 
 function openOtherSide(dilemma: Dilemma, initial: Position, session: PassageFlow) {
   const side = otherSideFor(dilemma, initial)
   const field = draftField("other-side-input", "Аргумент за другую сторону", session.otherSideDraft,
     text => { session.otherSideDraft = text })
-  Router.push(page("other-side", UIColumn(
+  const screen = page("other-side", UIColumn(
     intro("Другая сторона", "Попробуй привести сильный аргумент за противоположную позицию."),
     textBlock("Защити позицию · " + positionLabel(side.position), side.text),
     caption(side.hint),
@@ -229,7 +232,9 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: PassageFlow
       openOutcome(dilemma, initial, session, { skipped: true })
     }),
     back("К рассуждению", field.leave)
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave }), transition)
+  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave })
+    .onOpen(field.restore)
+  Router.push(screen, transition)
 }
 
 function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: CompletedPassage) {
@@ -546,7 +551,8 @@ function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
   function leave() {
     const hasDraft = hasPassageDraft(session)
     if (repeat) leaveRepeat(hasDraft)
-    else if (hasDraft) returnToCategoriesDialog.show()
+    else if (hasDraft) confirmDraftExit("Вернуться к категориям", "discard-and-return-to-categories",
+      () => Router.pop(-2, transition))
     else Router.pop(-1, transition)
   }
   function pick(position: Position) {
@@ -679,13 +685,14 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
       ).style({ gap: 16 })).onBack(repeat?.returnToRecord ?? goToCollection), transition)
     }
 
-    Router.push(page("classic-follow-up", UIColumn(
+    const screen = page("classic-follow-up", UIColumn(
       intro("Уточняющий вопрос", experiment.followUp),
       field.content,
       UIColumn(() => error.value ? [validationText(error.value)] : []),
       action("Сохранить ответ", "classic-save", save, true),
       back("К первому вопросу", field.leave)
-    ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave }), transition)
+    ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave }).onOpen(field.restore)
+    Router.push(screen, transition)
   }
 
   const field = draftField("classic-input", "Твой ответ", answer, value => { answer = value })
@@ -703,6 +710,7 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
     }, true),
     repeat ? action("К записи", "back-to-answer-record", leave) : back("К подборке", field.leave)
   ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave })
+  screen.onOpen(field.restore)
   if (repeat) screen.onBack(leave)
   Router.push(screen, transition)
 }
