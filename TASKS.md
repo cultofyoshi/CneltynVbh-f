@@ -244,3 +244,27 @@
 Главная начинается под верхней безопасной зоной iPhone. Скруглены общие кнопки, панели, поля и диалоги. Рендер iPhone, проверка типов и сценарии navigation и reflection на обоих профилях прошли.
 
 Главная с полноэкранным фоном, строками навигации и статистикой в общем списке проверена на Android 320×480 и iPhone 390×844. Сверены снимки до и после. На Android старт виден без прокрутки, строка статистики видна после прокрутки. Сборка CLI/SDK 2.0.3, проверка типов, по пять flow-тестов и сквозной сценарий на обоих профилях прошли. Проверка на физическом телефоне не проводилась.
+
+## Самостоятельная Android-сборка
+
+- [x] Создан официальный Android-shell LeCodes с package ID `com.cultofyoshi.paradox`, именем PARADOX, версией 1.0.0, минимумом Android 6.0 (API 23) и LeCodes Android SDK 2.14.10. JS-бандл и локальные изображения включены в приложение; launcher activity запускается без LeCodes и QR-кода.
+- [x] В шаблоне init отсутствовал `android/gradle/wrapper/gradle-wrapper.jar`; добавлен официальный Gradle Wrapper 8.13, необходимый для запуска Gradle.
+- [x] Собран `dist/PARADOX.apk` из версии `dist/paradox-1.0.0-1-debug.apk`. APK подписан Android Debug-сертификатом; v1/v2 signature schemes подтверждены. Размер — 10 720 365 байт. `aapt dump badging` подтвердил package, label PARADOX и launcher activity. Внутри APK присутствуют `assets/app.js`, фон, `classes.dex` и AndroidManifest.
+- [x] Рабочая копия сверена: ветка `android/apk`, HEAD `dcd1b8a` содержит актуальное локальное исправление выхода из популярного парадокса; при сверке удалённый `origin/main` был на `d002faa`.
+- [x] 44 модульных теста, проверка TypeScript и 5 существующих flow-сценариев на Android 320×480 и 5 на iPhone 390×844 прошли.
+- [ ] **Телефон/эмулятор.** Установка и запуск с иконки, сценарий дилеммы, сохранение ответа после перезапуска и выход из популярного парадокса на устройстве не проверялись. В окружении нет подключённого Android-телефона или эмулятора; `adb devices -l` не смог запустить ADB server. APK проверен статически, но фактическая установка остаётся открытой.
+- [ ] **Публикация.** Файлы подготовлены для отдельной ветки `android/apk`; APK будет прикреплён к GitHub Release. Debug keystore остаётся вне репозитория в `%USERPROFILE%\.android\debug.keystore` и не должен добавляться в GitHub.
+
+Фактически запущенные проверки:
+
+| Команда / действие | Результат |
+| --- | --- |
+| `lecodes app init android --name PARADOX --app-id com.cultofyoshi.paradox` | Android-shell создан. |
+| `lecodes app build android --configuration Debug --apk` | Сборка прошла после установки JDK 17, Android SDK Platform 36 и Build Tools 36.0.0. Из-за русских символов в пути на Windows команда была запущена из временного ASCII-имени диска. |
+| `apksigner verify --verbose --print-certs dist/paradox-1.0.0-1-debug.apk` | Один Android Debug signer, v1/v2 подтверждены; инструмент также вывел предупреждения о META-INF metadata entries, не включённых в APK signature coverage. |
+| `aapt dump badging dist/PARADOX.apk` | Подтверждены package `com.cultofyoshi.paradox`, label `PARADOX`, Android API 23 и запускаемая `.MainActivity`. |
+| `jar tf dist/PARADOX.apk` | Подтверждены `assets/app.js`, `assets/home-glow.jpg`, `classes.dex`, `AndroidManifest.xml`. |
+| `node --test tests/*.test.mjs` | 44 теста прошли. |
+| `node .lecodes/tools/node_modules/typescript/bin/tsc -p tsconfig.json` | Ошибок типов нет. |
+| `lecodes test navigation counterarguments reflection history classics --device android --width 320 --height 480` | 5 flow-сценариев прошли. |
+| `lecodes test navigation counterarguments reflection history classics --device iphone --width 390 --height 844` | 5 flow-сценариев прошли. |
