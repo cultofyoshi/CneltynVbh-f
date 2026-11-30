@@ -519,11 +519,12 @@ for (const { name, ...profile } of profiles) {
 
 async function verifyExpandedCatalogs(session) {
   const addedCategories = [
-    ["KNOWLEDGE", "Знание и правда", "15"],
-    ["TECHNOLOGY", "Технологии и общество", "18"],
-    ["JUSTICE", "Справедливость и ответственность", "21"],
+    ["KNOWLEDGE", "Знание и правда"],
+    ["TECHNOLOGY", "Технологии и общество"],
+    ["JUSTICE", "Справедливость и ответственность"],
   ]
-  const stats = async (count, revisions) => {
+  let revisedDilemmaId = ""
+  const stats = async (count, revisions, revisionId) => {
     await tap(session, "open-mirror", "mirror")
     screenText(session, "Завершено дилемм: " + count)
     screenText(session, "Пересмотров позиции: " + revisions)
@@ -532,7 +533,8 @@ async function verifyExpandedCatalogs(session) {
       assert.equal(session.find("mirror-observation-0"), null)
       assert.equal(session.find("недостаточно ответов"), null)
     } else {
-      assert.match(requiredNode(session, "mirror-observation-0").text, /исходный выбор в дилемме №21/)
+      assert.match(requiredNode(session, "mirror-observation-0").text,
+        new RegExp("исходный выбор в дилемме №" + revisionId))
     }
     await tap(session, "back-home", "home")
   }
@@ -543,11 +545,12 @@ async function verifyExpandedCatalogs(session) {
     const { y, height } = requiredNode(session, target).rect
     assert.ok(y >= viewport.y && y + height <= viewport.y + viewport.height, target + " requires scrolling")
   }
+  const suggestedDilemma = requiredNode(session, "random-dilemma-title").text
   await tap(session, "open-random", "dilemma")
-  screenText(session, "Дилемма №21")
+  screenText(session, suggestedDilemma)
   await tap(session, "back-home", "home")
 
-  for (const [index, [category, title, id]] of addedCategories.entries()) {
+  for (const [index, [category, title]] of addedCategories.entries()) {
     await tap(session, "open-categories", "categories")
     const button = requiredNode(session, "open-" + category)
     const [label] = button.children[0].children
@@ -555,10 +558,14 @@ async function verifyExpandedCatalogs(session) {
     assert.equal((label.lines ?? [label.text]).join(" "), title)
     assert.ok(label.rect.x >= button.rect.x && label.rect.x + label.rect.width <= button.rect.x + button.rect.width)
     await tap(session, "open-" + category, "dilemma")
-    screenText(session, title + " · Дилемма №" + id)
+    const selectedTitle = requiredNode(session, "dilemma-title").text
+    const selectedDilemma = dilemmas.find(dilemma => dilemma.title === selectedTitle)
+    assert.ok(selectedDilemma && selectedDilemma.category === category,
+      "The selected dilemma should belong to " + category)
+    screenText(session, title + " · Дилемма №" + selectedDilemma.id)
     await tap(session, "choose-A", "counter-A")
     await tap(session, "open-reasoning", "reasoning")
-    await enter(session, "reasoning-input", "Проверочное рассуждение для дилеммы " + id)
+    await enter(session, "reasoning-input", "Проверочное рассуждение для дилеммы " + selectedDilemma.id)
     if (index === 0) {
       await tap(session, "back", "counter-A", true)
       await tap(session, "back-to-dilemma", "dilemma")
@@ -566,13 +573,15 @@ async function verifyExpandedCatalogs(session) {
       await tap(session, "stay-with-draft", "dilemma")
       await tap(session, "choose-A", "counter-A")
       await tap(session, "open-reasoning", "reasoning")
-      assert.equal(session.value("reasoning-input"), "Проверочное рассуждение для дилеммы " + id)
+      assert.equal(session.value("reasoning-input"), "Проверочное рассуждение для дилеммы " + selectedDilemma.id)
     }
     await tap(session, "reasoning-next", "other-side", index !== 0)
     await tap(session, "skip-other-side", "outcome")
-    await tap(session, id === "21" ? "change-position" : "keep-position", "confirmation")
+    const revised = index === addedCategories.length - 1
+    if (revised) revisedDilemmaId = selectedDilemma.id
+    await tap(session, revised ? "change-position" : "keep-position", "confirmation")
     await tap(session, "back-home", "home")
-    await stats(index + 1, id === "21" ? 1 : 0)
+    await stats(index + 1, revised ? 1 : 0, revised ? selectedDilemma.id : undefined)
   }
 
   const addedExperiments = classicExperiments.slice(6)
@@ -607,7 +616,7 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "back", "classic-answers")
   }
   await tap(session, "back-home", "home")
-  await stats(3, 1)
+  await stats(3, 1, revisedDilemmaId)
   await tap(session, "open-mirror", "mirror")
   await tap(session, "open-answer-changes", "answer-changes")
   for (const { id } of addedExperiments) {

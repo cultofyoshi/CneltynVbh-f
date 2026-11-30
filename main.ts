@@ -124,7 +124,6 @@ function draftExitDialog(label: string, name: string, onDiscard: () => void) {
     body("Черновик будет потерян."),
     action("Остаться", "stay-with-draft", () => dialog.hide(), true),
     action(label, name, () => {
-      if (!dialog.isOpen) return
       dialog.hide()
       onDiscard()
     })
