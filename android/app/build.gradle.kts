@@ -24,8 +24,8 @@ android {
         applicationId = "com.cultofyoshi.paradox"
         minSdk = 23
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         // The LeCodes SDK ships arm64-v8a + armeabi-v7a natives. A transitive dependency adds a
         // lone x86_64 library, which would make the package claim an ABI the engine can't load on.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

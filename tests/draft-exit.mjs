@@ -39,6 +39,7 @@ async function enter(session, target, value) {
 }
 
 async function openClassics(session, experiment) {
+  await tap(session, "open-offline", "offline")
   await tap(session, "open-classics", "classics")
   await tap(session, "classic-" + experiment, "classic-experiment")
 }
@@ -99,6 +100,7 @@ for (const { name, ...profile } of profiles) {
     assert.equal(classicEntries.length, 1, "Discarded repeat must not create a second answer")
 
     // Ordinary dilemma route uses the same confirmation and restores its exact draft on Cancel.
+    await tap(session, "open-offline", "offline")
     await tap(session, "open-categories", "categories")
     await tap(session, "open-IDENTITY", "dilemma")
     await tap(session, "choose-A", "counter-A")
@@ -109,6 +111,7 @@ for (const { name, ...profile } of profiles) {
     assert.equal(disk.has(personalityKey), false, "Discarded dilemma must not enter history")
 
     // A repeat launched from a saved ordinary-dilemma history entry also exits without a duplicate.
+    await tap(session, "open-offline", "offline")
     await tap(session, "open-categories", "categories")
     await tap(session, "open-IDENTITY", "dilemma")
     await tap(session, "choose-A", "counter-A")

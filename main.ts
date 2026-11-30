@@ -6,7 +6,7 @@ import { newestPassages, reasoningPreview } from "./src/history"
 import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
 import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
 import { categoryDescriptions, categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
-import { counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, pickDilemma, type Position } from "./src/passage"
+import { counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
 
 const categories = Object.keys(categoryTitles) as Category[]
@@ -22,7 +22,7 @@ const gutter = 20
 const surfaceRadius = 20
 const transition = { transition: "none" } as const
 const nextCategoryDilemma = createCategoryDilemmaPicker()
-const homeDilemma = signal(pickDilemma(Math.random()))
+let previousOfflineDilemmaId: string | undefined
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
@@ -118,16 +118,16 @@ function positionText(dilemma: Dilemma, position: Position) {
 }
 
 function goHome() {
-  homeDilemma.value = pickDifferentDilemma(Math.random(), homeDilemma.value.id)
   Router.pop(0, transition)
 }
 
 function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
+  const stay = () => Router.pop(-1, transition)
   Router.push(page("draft-exit-confirmation", UIColumn(
     intro("Выйти из прохождения?", "Черновик будет потерян."),
-    action("Остаться", "stay-with-draft", () => Router.pop(-1, transition)),
+    action("Остаться", "stay-with-draft", stay),
     action(label, name, onDiscard, true)
-  ).style({ gap: 16 }), { showHomeShortcut: false }), transition)
+  ).style({ gap: 16 }), { showHomeShortcut: false }).onBack(stay), transition)
 }
 
 function leaveRepeat(hasDraft: boolean) {
@@ -527,9 +527,9 @@ function openCounterargument(dilemma: Dilemma, position: Position, session: Pass
   ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) }), transition)
 }
 
-function openDilemma(category?: Category) {
-  const dilemma = category ? nextCategoryDilemma(category) : pickDilemma(Math.random())
-  startDilemma(dilemma, category ? { fromCategories: true } : {})
+function openDilemma(category: Category) {
+  const dilemma = nextCategoryDilemma(category)
+  startDilemma(dilemma, { fromCategories: true })
 }
 
 function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
@@ -551,8 +551,11 @@ function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
   function leave() {
     const hasDraft = hasPassageDraft(session)
     if (repeat) leaveRepeat(hasDraft)
-    else if (hasDraft) confirmDraftExit("Вернуться к категориям", "discard-and-return-to-categories",
-      () => Router.pop(-2, transition))
+    else if (hasDraft) {
+      const label = fromCategories ? "Вернуться к категориям" : "Вернуться в офлайн-раздел"
+      const name = fromCategories ? "discard-and-return-to-categories" : "discard-and-return-to-offline"
+      confirmDraftExit(label, name, () => Router.pop(-2, transition))
+    }
     else Router.pop(-1, transition)
   }
   function pick(position: Position) {
@@ -568,7 +571,7 @@ function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
     ...(repeat ? [action("К записи", "back-to-answer-record", leave)] : []),
     ...(fromCategories ? [action("К категориям", "back-to-categories", leave)] : [])
   ).style({ gap: 12 }), { hasDraft: () => hasPassageDraft(session) })
-  if (repeat || fromCategories) screen.onBack(leave)
+  screen.onBack(leave)
   Router.push(screen, transition)
 }
 
@@ -580,6 +583,21 @@ function openCategories() {
       "open-" + category, () => openDilemma(category)
     ).style({ py: 9 }))
   ).style({ gap: 8 })), transition)
+}
+
+function openOffline() {
+  const dilemma = pickDifferentDilemma(Math.random(), previousOfflineDilemmaId ?? "")
+  previousOfflineDilemmaId = dilemma.id
+  Router.push(page("offline", UIColumn(
+    intro("Офлайн", "Дилеммы и мысленные эксперименты доступны без подключения к сети."),
+    action(UIColumn(heading("Случайная дилемма").style({ fontSize: 22 }),
+      caption(dilemma.title).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
+      () => startDilemma(dilemma, {}), true),
+    action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
+      "open-categories", openCategories),
+    action(infoCard("Популярные дилеммы", caption("Классические мысленные эксперименты со свободным ответом")),
+      "open-classics", openClassics)
+  ).style({ gap: 14 })), transition)
 }
 
 function openClassicAnswers() {
@@ -698,7 +716,10 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
   const field = draftField("classic-input", "Твой ответ", answer, value => { answer = value })
   const leave = () => {
     field.leave()
-    leaveRepeat(hasDraft())
+    if (repeat) leaveRepeat(hasDraft())
+    else if (hasDraft()) confirmDraftExit("Вернуться к подборке", "discard-and-return-to-collection",
+      () => Router.pop(-2, transition))
+    else Router.pop(-1, transition)
   }
   const screen = page("classic-experiment", UIColumn(
     heading(experiment.title),
@@ -708,10 +729,10 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
     action("Дальше", "classic-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()
     }, true),
-    repeat ? action("К записи", "back-to-answer-record", leave) : back("К подборке", field.leave)
+    repeat ? action("К записи", "back-to-answer-record", leave) : action("К подборке", "back", leave)
   ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave })
   screen.onOpen(field.restore)
-  if (repeat) screen.onBack(leave)
+  screen.onBack(leave)
   Router.push(screen, transition)
 }
 
@@ -751,15 +772,6 @@ const statisticsButton = UIButton(UIRow(
   .style({ mx: -homeActionInset, px: homeActionInset, minHeight: 48, alignSelf: "flex-start",
     borderRadius: surfaceRadius, $pressed: { bgColor: surfacePressed } }).onClick(openMirror)
 
-const startButton = action(UIColumn(
-  heading("Случайная дилемма").style({ fontSize: 23, lineHeight: 27 }),
-  UIText(() => homeDilemma.value.title).named("random-dilemma-title")
-    .style({ color: "#f5e2f0", fontSize: 17, lineHeight: 22, flexShrink: 1 })
-).style({ width: "100%", flexShrink: 1, minWidth: 0, gap: 4 }), "open-random",
-() => startDilemma(homeDilemma.value, {}), true)
-  .style({ mx: -homeActionInset, px: homeActionInset, py: 16, minHeight: 88,
-    bgColor: "#62369e", $pressed: { bgColor: "#472373", opacity: 0.86 } })
-
 Router.init(UIScreen(
   UIImage(asset("./assets/home-glow.jpg")).style({
     position: "absolute", top: 0, right: 0, bottom: 0, left: 0, objectFit: "fill",
@@ -770,11 +782,8 @@ Router.init(UIScreen(
       heading("Проверь, почему ты так думаешь").style({ fontSize: 30, lineHeight: 34 }),
       caption("Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении")
     ).style({ gap: 8 }),
-    startButton,
     UIColumn(
-      homeRow("Категории", "Выбери тему, над которой хочешь подумать", "open-categories", openCategories),
-      homeRow("Популярные дилеммы", "Корабль Тесея и другие мысленные эксперименты со свободным ответом",
-        "open-classics", openClassics),
+      homeRow("Офлайн", "Случайная дилемма, категории и популярные эксперименты", "open-offline", openOffline),
       statisticsButton
     )
   ).style({ gap: 16 })).style({ flexGrow: 1, px: gutter + homeActionInset, pt: 12, pb: 16 })

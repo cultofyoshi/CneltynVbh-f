@@ -3,9 +3,9 @@ import { test } from "node:test"
 import { categoryTitles, dilemmas } from "../src/dilemmas.ts"
 import { choosePosition, counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, pickDilemma, startPassage } from "../src/passage.ts"
 
-test("catalog has 21 complete entries with stable IDs", () => {
+test("catalog has 35 complete entries with stable IDs", () => {
   assert.deepEqual(dilemmas.map(dilemma => dilemma.id),
-    Array.from({ length: 21 }, (_, index) => String(index + 1).padStart(2, "0")))
+    Array.from({ length: 35 }, (_, index) => String(index + 1).padStart(2, "0")))
   assert.ok(dilemmas.some(dilemma => dilemma.title === "Остаёшься ли ты собой?"))
   for (const dilemma of dilemmas) {
     assert.ok(Object.hasOwn(categoryTitles, dilemma.category))
@@ -16,14 +16,14 @@ test("catalog has 21 complete entries with stable IDs", () => {
   }
 })
 
-test("each category has three entries and selection covers each entry", () => {
+test("each category has five entries and selection covers each entry", () => {
   const categories = Object.keys(categoryTitles)
   assert.deepEqual(categories, ["IDENTITY", "MORALITY", "EXISTENCE", "FREEDOM", "KNOWLEDGE", "TECHNOLOGY", "JUSTICE"])
   for (const category of categories) {
     const expected = dilemmas.filter(dilemma => dilemma.category === category)
-    assert.equal(expected.length, 3)
+    assert.equal(expected.length, 5)
     for (const [i, dilemma] of expected.entries()) {
-      assert.equal(pickDilemma(i / 3, category), dilemma)
+      assert.equal(pickDilemma(i / 5, category), dilemma)
     }
   }
 })
@@ -53,7 +53,7 @@ test("category picker visits every dilemma once and changes at the cycle boundar
   const picker = createCategoryDilemmaPicker(() => 0)
   const expected = dilemmas.filter(dilemma => dilemma.category === "IDENTITY")
   const firstCycle = expected.map(() => picker("IDENTITY"))
-  assert.equal(new Set(firstCycle.map(dilemma => dilemma.id)).size, 3)
+  assert.equal(new Set(firstCycle.map(dilemma => dilemma.id)).size, expected.length)
   const next = picker("IDENTITY")
   assert.notEqual(next.id, firstCycle.at(-1).id)
 })

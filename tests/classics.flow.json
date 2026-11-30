@@ -1,6 +1,7 @@
 {
   "name": "classics",
   "steps": [
+    {"tap":"open-offline","expect":{"screen":"offline"}},
     {"scroll":1000},
     {"tap":"open-classics","expect":{"screen":"classics","text":"Популярные дилеммы"}},
     {"tap":"classic-open-answers","expect":{"screen":"classic-answers","text":"Здесь появятся ответы"}},

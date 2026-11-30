@@ -168,6 +168,20 @@ test("each dilemma uses a meaningful axis and explicit principles for each posit
     "19": ["fairness", "principles", "consequences"],
     "20": null,
     "21": ["fairness", "principles", "consequences"],
+    "22": ["identity", "continuity", "change"],
+    "23": ["identity", "continuity", "change"],
+    "24": ["honesty", "honesty", "care"],
+    "25": ["fairness", "principles", "consequences"],
+    "26": ["meaning", "internal", "external"],
+    "27": ["experience", "experience", "authenticity"],
+    "28": ["autonomy", "autonomy", "commitments"],
+    "29": ["decisions", "discipline", "flexibility"],
+    "30": null,
+    "31": null,
+    "32": ["fairness", "principles", "consequences"],
+    "33": ["autonomy", "autonomy", "commitments"],
+    "34": ["fairness", "principles", "consequences"],
+    "35": null,
   })
   for (const { philosophy } of dilemmas) {
     if (!philosophy) continue

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { dilemmas } from "../src/dilemmas.ts"
+import { categoryTitles, dilemmas } from "../src/dilemmas.ts"
 import { classicExperiments } from "../src/classicExperiments.ts"
 
 const [, , bundlePath, headlessPath] = process.argv
@@ -85,6 +85,7 @@ async function verifyDraftHomeExit(session, disk) {
   await tap(session, "discard-and-go-home", "home")
   assert.equal(disk.has(storageKey), false)
 
+  await tap(session, "open-offline", "offline")
   await tap(session, "open-classics", "classics")
   await tap(session, "classic-theseus", "classic-experiment")
   await enter(session, "classic-input", firstReasoning)
@@ -113,7 +114,10 @@ async function openHistory(session, completed, revisions) {
 }
 
 async function openReasoning(session, entry, position) {
-  if (entry === "open-IDENTITY") await tap(session, "open-categories", "categories")
+  if (entry === "open-IDENTITY") {
+    await tap(session, "open-offline", "offline")
+    await tap(session, "open-categories", "categories")
+  } else if (entry === "open-random") await tap(session, "open-offline", "offline")
   await tap(session, entry, "dilemma")
   await tap(session, "choose-" + position, "counter-" + position)
   await tap(session, "open-reasoning", "reasoning")
@@ -305,6 +309,7 @@ async function verifyRepeatAnswers(session, disk) {
   screenText(session, "Пересмотров позиции: 1")
 
   await tap(session, "back-home", "home")
+  await tap(session, "open-offline", "offline")
   await tap(session, "open-classics", "classics")
   await tap(session, "classic-open-answers", "classic-answers")
   await tap(session, "classic-answer-0", "classic-answer")
@@ -452,6 +457,7 @@ for (const { name, ...profile } of profiles) {
     await tap(session, "back-to-history", "history")
     await tap(session, "back", "mirror")
     await tap(session, "back-home", "home")
+    await tap(session, "open-offline", "offline")
     await tap(session, "open-classics", "classics")
     const cardTitles = classicExperiments
       .map(({ id }) => requiredNode(session, "classic-" + id).children[0].children[0])
@@ -480,6 +486,7 @@ for (const { name, ...profile } of profiles) {
 
     session.dispose()
     session = await launch()
+    await tap(session, "open-offline", "offline")
     await tap(session, "open-classics", "classics")
     await tap(session, "classic-open-answers", "classic-answers")
     await tap(session, "classic-answer-0", "classic-answer")
@@ -518,39 +525,35 @@ for (const { name, ...profile } of profiles) {
 }
 
 async function verifyExpandedCatalogs(session) {
-  const addedCategories = [
-    ["KNOWLEDGE", "Знание и правда"],
-    ["TECHNOLOGY", "Технологии и общество"],
-    ["JUSTICE", "Справедливость и ответственность"],
-  ]
+  const addedCategories = Object.entries(categoryTitles)
   let revisedDilemmaId = ""
   const stats = async (count, revisions, revisionId) => {
     await tap(session, "open-mirror", "mirror")
     screenText(session, "Завершено дилемм: " + count)
     screenText(session, "Пересмотров позиции: " + revisions)
     assert.ok(session.find("open-history") && session.find("open-answer-changes"))
-    if (count < 3) {
-      assert.equal(session.find("mirror-observation-0"), null)
-      assert.equal(session.find("недостаточно ответов"), null)
-    } else {
+    if (revisionId) {
       assert.match(requiredNode(session, "mirror-observation-0").text,
         new RegExp("исходный выбор в дилемме №" + revisionId))
+    } else if (count < 3) {
+      assert.equal(session.find("mirror-observation-0"), null)
+      assert.equal(session.find("недостаточно ответов"), null)
     }
     await tap(session, "back-home", "home")
   }
   await stats(0, 0)
   const viewport = requiredNode(session, "page-scroll").rect
-  for (const target of ["PARADOX", "Проверь, почему ты так думаешь",
-    "Выбери позицию, столкнись с возражением и реши, остался ли ты при своём мнении", "open-random"]) {
+  for (const target of ["PARADOX", "Проверь, почему ты так думаешь", "open-offline"]) {
     const { y, height } = requiredNode(session, target).rect
     assert.ok(y >= viewport.y && y + height <= viewport.y + viewport.height, target + " requires scrolling")
   }
-  const suggestedDilemma = requiredNode(session, "random-dilemma-title").text
+  await tap(session, "open-offline", "offline")
   await tap(session, "open-random", "dilemma")
-  screenText(session, suggestedDilemma)
+  assert.ok(dilemmas.some(item => item.title === requiredNode(session, "dilemma-title").text))
   await tap(session, "back-home", "home")
 
   for (const [index, [category, title]] of addedCategories.entries()) {
+    await tap(session, "open-offline", "offline")
     await tap(session, "open-categories", "categories")
     const button = requiredNode(session, "open-" + category)
     const [label] = button.children[0].children
@@ -585,6 +588,7 @@ async function verifyExpandedCatalogs(session) {
   }
 
   const addedExperiments = classicExperiments.slice(6)
+  await tap(session, "open-offline", "offline")
   await tap(session, "open-classics", "classics")
   for (const { id, title, followUp } of addedExperiments) {
     await tap(session, "classic-" + id, "classic-experiment")
@@ -616,7 +620,7 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "back", "classic-answers")
   }
   await tap(session, "back-home", "home")
-  await stats(3, 1, revisedDilemmaId)
+  await stats(addedCategories.length, 1, revisedDilemmaId)
   await tap(session, "open-mirror", "mirror")
   await tap(session, "open-answer-changes", "answer-changes")
   for (const { id } of addedExperiments) {

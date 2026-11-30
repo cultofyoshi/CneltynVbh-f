@@ -13,26 +13,26 @@ const profiles = [
 ]
 
 for (const profile of profiles) {
-  const session = await createSession("let homeRandomSamples = [1 / 21, 0]; Math.random = () => homeRandomSamples.shift() ?? 0;\n" + bundle, profile)
+  const session = await createSession("let homeRandomSamples = [0, 0.5]; Math.random = () => homeRandomSamples.shift() ?? 0;\n" + bundle, profile)
   try {
-    const label = session.find("random-dilemma-title")
-    assert.equal(label.text, "Кому принадлежат твои обещания?")
-    assert.ok(label.rect.height >= 22, "Prompt subtitle should be visible")
-    const labelHeight = label.rect.height
-    const buttonHeight = session.find("open-random").rect.height
-    assert.ok(buttonHeight >= 88, "Random action must grow from its minimum height when needed")
-    const firstLabel = label.text
+    assert.ok(session.find("open-offline"), "Home should expose the offline mode")
+    await session.tap("open-offline")
+    assert.equal(session.screenName(), "offline")
+    const firstPreview = session.find("random-dilemma-title").text
     await session.tap("open-random")
     assert.equal(session.screenName(), "dilemma")
-    assert.equal(session.find("dilemma-title").text, firstLabel)
+    const firstId = session.find("dilemma-title").text
+    assert.equal(firstId, firstPreview)
 
     await session.tap("back-home")
-    const nextLabel = session.find("random-dilemma-title").text
-    assert.notEqual(nextLabel, firstLabel)
+    await session.tap("open-offline")
+    const secondPreview = session.find("random-dilemma-title").text
     await session.tap("open-random")
-    assert.equal(session.find("dilemma-title").text, nextLabel)
+    const secondId = session.find("dilemma-title").text
+    assert.equal(secondId, secondPreview)
+    assert.notEqual(secondId, firstId)
 
-    console.log(`${profile.name}: подпись совпадает с дилеммой, после возврата меняется; текст ${labelHeight}px, кнопка ${buttonHeight}px`)
+    console.log(`${profile.name}: офлайн-режим открывает случайные дилеммы; повторный запуск случайного выбора дал другой вопрос`)
   } finally {
     session.dispose()
   }
