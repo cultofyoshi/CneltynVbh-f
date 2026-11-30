@@ -76,7 +76,7 @@ PARADOX — «приложение, которое заставляет сомн
 
 Репозиторий — [cultofyoshi/CneltynVbh-f](https://github.com/cultofyoshi/CneltynVbh-f), основная ветка `main`. Основной сценарий, Personality Memory, история, хронология, повторный ответ и офлайн-подборка работают локально. Каталоги содержат 35 дилемм в семи категориях и 14 классических экспериментов. Главная предлагает вход в офлайн-раздел и статистику; онлайн-вход отложен до готовности рабочего сценария ИИ. CLI/SDK 2.0.3, модульные, flow- и сквозные headless-проверки прошли. Проверка на физическом телефоне остаётся открытой. Статус — в [TASKS.md](TASKS.md).
 
-Автономный APK использует package ID `com.cultofyoshi.paradox` и поддерживает Android 6.0 и новее. Опубликованная база — 1.0.2 (`versionCode 3`), коммит `e22edea` ветки `android/apk`. Локальная версия 1.0.3 (`versionCode 4`) содержит расширенный офлайн-каталог. Подробности проверки — в TASKS.md.
+Автономный APK использует package ID `com.cultofyoshi.paradox` и поддерживает Android 6.0 и новее. Опубликованная база — 1.0.2 (`versionCode 3`), коммит `e22edea` ветки `android/apk`. [Опубликованная версия 1.0.3](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.3-debug/paradox-1.0.3-4-debug.apk) (`versionCode 4`) содержит расширенный офлайн-каталог. Подробности проверки — в TASKS.md.
 
 При проверке Android-shell обнаружена несовместимость `UIModal.show()` с `lecodes-sdk-core` 2.14.10: вызов `showWidget` отсутствует в нативном host. Выход с черновиком подтверждается отдельным экраном Router. `LeCodesView` получает Activity context, чтобы нативные поля ввода наследовали AppCompat-тему. Возврат на экран восстанавливает черновик в `onOpen`.
 

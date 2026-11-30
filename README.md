@@ -40,7 +40,7 @@
 
 ## Android APK
 
-Опубликованная базовая сборка — [APK 1.0.2](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.2-debug/paradox-1.0.2-3-debug.apk). Расширенный каталог доступен в локальной сборке 1.0.3 (`versionCode 4`). На телефоне открой скачанный APK и подтверди установку Android, если система спросит. После установки приложение запускается с иконки и не требует LeCodes, QR-кода или компьютера. Пакет `com.cultofyoshi.paradox`, минимальная версия — Android 6.0 (API 23). Приложение и локальные ресурсы включены в APK.
+[Скачать APK 1.0.3](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.3-debug/paradox-1.0.3-4-debug.apk). В этой сборке (`versionCode 4`) доступен расширенный офлайн-каталог. На телефоне открой скачанный APK и подтверди установку Android, если система спросит. После установки приложение запускается с иконки и не требует LeCodes, QR-кода или компьютера. Пакет `com.cultofyoshi.paradox`, минимальная версия — Android 6.0 (API 23). Приложение и локальные ресурсы включены в APK.
 
 Текущий GitHub Release собран из коммита Android-shell `818438d`; он не включает последующее расширение каталога из рабочей ветки `feature/offline-catalog-expansion`.
 
