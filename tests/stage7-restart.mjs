@@ -15,7 +15,8 @@ const profiles = [
   { name: "Android 320×480", width: 320, height: 480, safeArea: [24, 0, 48, 0], safeAreaBars: ["top", "bottom"] },
   { name: "iPhone 390×844", width: 390, height: 844, safeArea: [59, 0, 34, 0] },
 ]
-const firstReasoning = "  Сначала я проверяю доводы.\n\n" + "Подробная строка рассуждения. ".repeat(12) + "\nПоследний абзац.  "
+const firstReasoning = "  Сначала я проверяю доводы.\n\n" + "ОченьДлинноеСлово".repeat(12) +
+  "\n" + "Подробная строка рассуждения. ".repeat(12) + "\nПоследний абзац.  "
 const argument = "  У другой стороны есть основания.\nВторая строка аргумента.  "
 const secondReasoning = "  Здесь я пересматриваю выбор.\nВторая строка рассуждения.  "
 const formatter = new Intl.DateTimeFormat("ru-RU", {
@@ -53,15 +54,21 @@ async function tap(session, target, expectedScreen, keyboardOpen = false) {
 
 function checkHomeShortcut(session) {
   const shortcuts = session.find("back-home")
+  const back = session.find("passage-back")
   if (["home", "draft-exit-confirmation"].includes(session.screenName())) {
     assert.equal(shortcuts, null)
+    assert.equal(back, null)
     return
   }
   assert.ok(shortcuts, "Home shortcut missing on " + session.screenName())
+  assert.ok(back, "Back shortcut missing on " + session.screenName())
   const footer = requiredNode(session, "home-shortcut-footer")
   const scroll = requiredNode(session, "page-scroll")
   assert.ok(shortcuts.rect.y >= scroll.rect.y + scroll.rect.height)
   assert.ok(shortcuts.rect.x + shortcuts.rect.width <= footer.rect.x + footer.rect.width)
+  assert.ok(back.rect.y >= scroll.rect.y + scroll.rect.height)
+  assert.ok(back.rect.x + back.rect.width < shortcuts.rect.x)
+  assert.ok(back.rect.height >= 44)
   assert.ok(shortcuts.rect.height >= 44)
 }
 
@@ -69,8 +76,10 @@ async function verifyDraftHomeExit(session, disk) {
   await openReasoning(session, "open-IDENTITY", "A")
   await enter(session, "reasoning-input", firstReasoning)
   const original = requiredNode(session, "back-home").rect
+  const originalBack = requiredNode(session, "passage-back").rect
   await session.scroll(1000)
   assert.deepEqual(requiredNode(session, "back-home").rect, original)
+  assert.deepEqual(requiredNode(session, "passage-back").rect, originalBack)
   await tap(session, "back-home", "draft-exit-confirmation", true)
   screenText(session, "Черновик будет потерян.")
   await tap(session, "stay-with-draft", "reasoning")
@@ -149,6 +158,10 @@ async function verifyRecord(session, index, entry) {
   screenText(session, dilemma["position" + entry.initialPosition])
   screenText(session, dilemma["position" + entry.finalPosition])
   assert.equal(requiredNode(session, "record-reasoning").text, entry.reasoning)
+  const reasoning = requiredNode(session, "record-reasoning").rect
+  const viewport = requiredNode(session, "page-scroll").rect
+  assert.ok(reasoning.x >= viewport.x + 20)
+  assert.ok(reasoning.x + reasoning.width <= viewport.x + viewport.width - 20)
   assert.equal(requiredNode(session, "record-argument").text, entry.otherSideArgument ?? "Шаг пропущен")
 }
 
@@ -162,17 +175,17 @@ async function verifyQuestionTimelines(session) {
   await tap(session, "changes-dilemma-02", "question-timeline")
   screenText(session, "Здесь появится сравнение после следующего ответа")
   assert.equal(session.find("timeline-row-1"), null)
-  await tap(session, "back", "answer-changes")
+  await tap(session, "passage-back", "answer-changes")
   await tap(session, "changes-dilemma-01", "question-timeline")
   assert.equal(session.find("timeline-row-3"), null)
   await tap(session, "timeline-row-0", "history-record")
   assert.equal(requiredNode(session, "record-reasoning").text, "Первое рассуждение.")
-  await tap(session, "back-to-history", "question-timeline")
+  await tap(session, "passage-back", "question-timeline")
   await tap(session, "timeline-row-1", "history-record")
   screenText(session, "Итоговая позиция изменилась с А на Б")
   assert.equal(requiredNode(session, "record-reasoning").text, secondReasoning)
   assert.equal(requiredNode(session, "record-argument").text, "Шаг пропущен")
-  await tap(session, "back-to-history", "question-timeline")
+  await tap(session, "passage-back", "question-timeline")
   await tap(session, "timeline-row-2", "history-record")
   screenText(session, "Итоговая позиция осталась прежней")
   assert.equal(requiredNode(session, "record-reasoning").text, "Третье рассуждение.")
@@ -180,7 +193,7 @@ async function verifyQuestionTimelines(session) {
   await tap(session, "confirm-delete", "question-timeline")
   screenText(session, "Запись удалена.")
   assert.equal(session.find("timeline-row-2"), null)
-  await tap(session, "back", "answer-changes")
+  await tap(session, "passage-back", "answer-changes")
   const updated = requiredNode(session, "changes-dilemma-01")
   assert.ok(updated.children[0].children.some(node => node.text === "Попыток: 2"))
   await tap(session, "changes-classic-theseus", "question-timeline")
@@ -269,7 +282,7 @@ async function verifyRepeatAnswers(session, disk) {
   await tap(session, "timeline-row-0", "history-record")
   assert.equal(requiredNode(session, "record-reasoning").text, originalPassage.reasoning)
   assert.equal(requiredNode(session, "completion-time").text, displayedTime(originalPassage.completedAt))
-  await tap(session, "back-to-history", "question-timeline")
+  await tap(session, "passage-back", "question-timeline")
   await tap(session, "timeline-row-1", "history-record")
   assert.equal(requiredNode(session, "record-reasoning").text, newReasoning)
   assert.equal(requiredNode(session, "completion-time").text, displayedTime(newPassage.completedAt))
@@ -280,11 +293,11 @@ async function verifyRepeatAnswers(session, disk) {
   await tap(session, "passage-back", "draft-exit-confirmation", true)
   await tap(session, "discard-and-return", "history-record")
   assert.deepEqual(read(storageKey), [originalPassage, newPassage])
-  await tap(session, "back-to-history", "question-timeline")
-  await tap(session, "back", "history")
+  await tap(session, "passage-back", "question-timeline")
+  await tap(session, "passage-back", "history")
   await verifyRecord(session, 0, newPassage)
-  await tap(session, "back-to-history", "history")
-  await tap(session, "back", "mirror")
+  await tap(session, "passage-back", "history")
+  await tap(session, "passage-back", "mirror")
   screenText(session, "Завершено дилемм: 2")
   screenText(session, "Пересмотров позиции: 0")
 
@@ -300,9 +313,9 @@ async function verifyRepeatAnswers(session, disk) {
   await tap(session, "compare-answers", "question-timeline")
   assert.ok(session.find("timeline-row-2"))
   assert.equal(session.find("timeline-row-3"), null)
-  await tap(session, "back", "answer-changes")
+  await tap(session, "passage-back", "answer-changes")
   assert.ok(requiredNode(session, dilemmaGroup).children[0].children.some(node => node.text === "Попыток: 3"))
-  await tap(session, "back", "mirror")
+  await tap(session, "passage-back", "mirror")
   screenText(session, "Завершено дилемм: 3")
   screenText(session, "Пересмотров позиции: 1")
 
@@ -339,7 +352,7 @@ async function verifyRepeatAnswers(session, disk) {
   await tap(session, "timeline-row-0", "classic-answer")
   assert.equal(requiredNode(session, "classic-saved-answer").text, originalClassic.answer)
   assert.equal(requiredNode(session, "completion-time").text, displayedTime(originalClassic.completedAt))
-  await tap(session, "back", "question-timeline")
+  await tap(session, "passage-back", "question-timeline")
   await tap(session, "timeline-row-1", "classic-answer")
   assert.equal(requiredNode(session, "classic-previous-answer").text, originalClassic.answer)
   assert.equal(requiredNode(session, "classic-saved-answer").text, newClassicAnswer)
@@ -352,10 +365,10 @@ async function verifyRepeatAnswers(session, disk) {
   await tap(session, "compare-answers", "question-timeline")
   assert.ok(session.find("timeline-row-2"))
   assert.equal(session.find("timeline-row-3"), null)
-  await tap(session, "back", "classic-answers")
+  await tap(session, "passage-back", "classic-answers")
   await tap(session, "classic-answer-1", "classic-answer")
   assert.equal(requiredNode(session, "classic-saved-answer").text, newClassicAnswer)
-  await tap(session, "back", "classic-answers")
+  await tap(session, "passage-back", "classic-answers")
   await tap(session, "classic-answer-0", "classic-answer")
   assert.equal(requiredNode(session, "classic-saved-answer").text, "Третий ответ на тот же вопрос.")
 }
@@ -381,12 +394,12 @@ for (const { name, ...profile } of profiles) {
     await tap(session, "open-mirror", "mirror")
     await tap(session, "open-answer-changes", "answer-changes")
     screenText(session, "Заверши дилемму или мысленный эксперимент")
-    await tap(session, "back", "mirror")
+    await tap(session, "passage-back", "mirror")
     await tap(session, "back-home", "home")
     await verifyDraftHomeExit(session, disk)
     await openHistory(session, 0, 0)
     screenText(session, "Здесь появятся завершённые дилеммы")
-    await tap(session, "back", "mirror")
+    await tap(session, "passage-back", "mirror")
     await tap(session, "back-home", "home")
     await openReasoning(session, "open-IDENTITY", "A")
     await enter(session, "reasoning-input", firstReasoning)
@@ -426,7 +439,7 @@ for (const { name, ...profile } of profiles) {
     await openHistory(session, 2, 1)
     screenText(session, "Позиция изменена")
     await verifyRecord(session, 0, second)
-    await tap(session, "back-to-history", "history")
+    await tap(session, "passage-back", "history")
     await verifyRecord(session, 1, first)
     assert.deepEqual(session.warnings, [])
 
@@ -434,7 +447,7 @@ for (const { name, ...profile } of profiles) {
     session = await launch()
     await openHistory(session, 2, 1)
     await verifyRecord(session, 1, first)
-    await tap(session, "back-to-history", "history")
+    await tap(session, "passage-back", "history")
     await verifyRecord(session, 0, second)
     await tap(session, "delete-record", "history-record")
     await tap(session, "cancel-delete", "history-record")
@@ -451,8 +464,8 @@ for (const { name, ...profile } of profiles) {
     await openHistory(session, 1, 0)
     await verifyRecord(session, 0, first)
     assert.deepEqual(session.warnings, [])
-    await tap(session, "back-to-history", "history")
-    await tap(session, "back", "mirror")
+    await tap(session, "passage-back", "history")
+    await tap(session, "passage-back", "mirror")
     await tap(session, "back-home", "home")
     await tap(session, "open-offline", "offline")
     await tap(session, "open-classics", "classics")
@@ -494,8 +507,8 @@ for (const { name, ...profile } of profiles) {
     session = await launch()
     await verifyQuestionTimelines(session)
     assert.deepEqual(session.warnings, [])
-    await tap(session, "back", "question-timeline")
-    await tap(session, "back", "answer-changes")
+    await tap(session, "passage-back", "question-timeline")
+    await tap(session, "passage-back", "answer-changes")
     await tap(session, "changes-dilemma-01", "question-timeline")
     await tap(session, "timeline-row-0", "history-record")
     await tap(session, "delete-record", "history-record")
@@ -608,8 +621,8 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "timeline-row-1", "classic-answer")
     assert.equal(requiredNode(session, "classic-previous-answer").text, "Мой первый ответ. " + title)
     assert.equal(requiredNode(session, "classic-saved-answer").text, "Мой второй ответ. " + title)
-    await tap(session, "back", "question-timeline")
-    await tap(session, "back", "classic-answers")
+    await tap(session, "passage-back", "question-timeline")
+    await tap(session, "passage-back", "classic-answers")
   }
   await tap(session, "back-home", "home")
   await stats(addedCategories.length, 1, revisedDilemmaId)

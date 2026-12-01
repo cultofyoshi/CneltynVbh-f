@@ -24,25 +24,30 @@ const transition = { transition: "none" } as const
 const nextCategoryDilemma = createCategoryDilemmaPicker()
 let previousOfflineDilemmaId: string | undefined
 
+function wrappedText(text: string) {
+  return UIText(text).style({ minWidth: 0, alignSelf: "stretch" })
+}
+
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
-    ? UIText(label).style({ color: primaryText, fontSize: accent ? 20 : 18,
-      fontWeight: accent ? 700 : 500, flexShrink: 1 })
-    : label
+    ? wrappedText(label).style({ color: primaryText, fontSize: accent ? 20 : 18,
+      fontWeight: accent ? 700 : 500 })
+    : label.style({ minWidth: 0, alignSelf: "stretch" })
   return UIButton(content)
     .named(name)
     .style({ bgColor: accent ? accentColor : surfaceColor, px: 16, py: 12,
-      minHeight: accent ? 56 : 48, minWidth: 0, justifyContent: "flex-start", alignItems: "center", borderRadius: surfaceRadius,
+      minHeight: accent ? 56 : 48, minWidth: 0, alignSelf: "stretch",
+      flexDirection: "column", justifyContent: "center", alignItems: "stretch", borderRadius: surfaceRadius,
       $pressed: { bgColor: accent ? accentPressed : surfacePressed, opacity: 0.86 } })
     .onClick(onTap)
 }
 
 function body(text: string) {
-  return UIText(text).style({ color: "#efe1e9", fontSize: 19, lineHeight: 26 })
+  return wrappedText(text).style({ color: "#efe1e9", fontSize: 19, lineHeight: 26 })
 }
 
 function caption(text: string) {
-  return UIText(text).style({ color: mutedColor, fontSize: 17, lineHeight: 22 })
+  return wrappedText(text).style({ color: mutedColor, fontSize: 17, lineHeight: 22 })
 }
 
 function intro(title: string, description: string) {
@@ -57,43 +62,42 @@ function textBlock(label: string, text: string, name?: string) {
 
 type PageOptions = {
   footer?: ReturnType<typeof UIColumn>
-  onPassageBack?: () => void
+  onBack?: () => void
   hasDraft?: () => boolean
   beforeHome?: () => void
-  showHomeShortcut?: boolean
+  showNavigation?: boolean
 }
 
-function homeShortcut(options: PageOptions) {
+function navigationButton(label: string, icon: ReturnType<typeof UIImage>, name: string, onTap: () => void) {
   return UIButton(UIRow(
-    UIImage(assetIcon("lucide:house", { color: "#ffffff" })).style({ width: 18, height: 18 }),
-    UIText("На главную").style({ color: "#ffffff", fontSize: 16, fontWeight: 700 })
-  ).style({ gap: 8, alignItems: "center" }))
-    .named("back-home")
+    icon.style({ width: 18, height: 18, flexShrink: 0 }),
+    UIText(label).style({ color: "#ffffff", fontSize: 16, fontWeight: 700, minWidth: 0, flexShrink: 1 })
+  ).style({ gap: 8, minWidth: 0, flexShrink: 1, alignItems: "center" }))
+    .named(name)
     .style({
-      minHeight: 44, px: 14, py: 10, borderRadius: 24, bgColor: accentColor,
+      minHeight: 44, minWidth: 0, flexShrink: 1, px: 14, py: 10, borderRadius: 24, bgColor: accentColor,
       $pressed: { bgColor: accentPressed, opacity: 0.86 },
     })
-    .onClick(() => {
-      options.beforeHome?.()
-      if (options.hasDraft?.()) confirmDraftExit(
-        "Выйти на главную", "discard-and-go-home", goHome)
-      else goHome()
-    })
+    .onClick(onTap)
+}
+
+function popScreen() {
+  Router.pop(-1, transition)
 }
 
 function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
+  const onBack = options.onBack ?? popScreen
   const footer = options.footer ? [options.footer] : []
-  if (options.showHomeShortcut !== false) {
-    const navigation = options.onPassageBack
-      ? UIRow(
-        UIButton(UIText("Назад").style({ color: primaryText, fontSize: 16, fontWeight: 700 }))
-          .named("passage-back")
-          .style({ minHeight: 44, px: 18, py: 10, borderRadius: 24, bgColor: surfaceColor,
-            $pressed: { bgColor: surfacePressed } })
-          .onClick(options.onPassageBack),
-        homeShortcut(options)
-      ).style({ justifyContent: "space-between", alignItems: "center", gap: 8 })
-      : UIRow(homeShortcut(options)).style({ justifyContent: "flex-end" })
+  if (options.showNavigation !== false) {
+    const navigation = UIRow(
+      navigationButton("Назад", UIImage(assetIcon("lucide:arrow-left", { color: "#ffffff" })), "passage-back", onBack),
+      navigationButton("На главную", UIImage(assetIcon("lucide:house", { color: "#ffffff" })), "back-home", () => {
+        options.beforeHome?.()
+        if (options.hasDraft?.()) confirmDraftExit(
+          "Выйти на главную", "discard-and-go-home", goHome)
+        else goHome()
+      })
+    ).style({ justifyContent: "space-between", alignItems: "stretch", gap: 8 })
     footer.push(UIColumn(navigation)
       .style({ flexShrink: 0, px: gutter, pt: 4, pb: 4 })
       .named("home-shortcut-footer"))
@@ -103,20 +107,21 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
       position: "absolute", left: 0, right: 0, bottom: 0, height: 230, objectFit: "fill",
       opacity: 0.68,
     }),
-    UIScrollable(content).style({ flexGrow: 1, flexShrink: 1,
+    UIScrollable(content.style({ width: "100%", minWidth: 0 })).style({ flexGrow: 1, flexShrink: 1,
+      alignSelf: "stretch", minWidth: 0, minHeight: 0,
       px: gutter, pt: 12, pb: 16 }).named("page-scroll"),
     ...footer
   ).style({ bgColor: pageColor, justifyContent: "flex-start",
     pt: "comfort-top", pb: "comfort-bottom",
-    pl: "safe-left", pr: "safe-right" }).named(name)
+    pl: "safe-left", pr: "safe-right" }).named(name).onBack(onBack)
 }
 
 function heading(text: string) {
-  return UIText(text).style({ color: primaryText, fontSize: 30, fontWeight: 700 })
+  return wrappedText(text).style({ color: primaryText, fontSize: 30, fontWeight: 700 })
 }
 
 function metadata(dilemma: Dilemma) {
-  return UIText(categoryTitles[dilemma.category] + " · Дилемма №" + dilemma.id)
+  return wrappedText(categoryTitles[dilemma.category] + " · Дилемма №" + dilemma.id)
     .style({ color: accentText, fontSize: 16, fontWeight: 600 })
 }
 
@@ -133,12 +138,11 @@ function goHome() {
 }
 
 function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
-  const stay = () => Router.pop(-1, transition)
   Router.push(page("draft-exit-confirmation", UIColumn(
     intro("Выйти из прохождения?", "Черновик будет потерян."),
-    action("Остаться", "stay-with-draft", stay),
+    action("Остаться", "stay-with-draft", popScreen),
     action(label, name, onDiscard, true)
-  ).style({ gap: 16 }), { showHomeShortcut: false }).onBack(stay), transition)
+  ).style({ gap: 16 }), { showNavigation: false }), transition)
 }
 
 const sourceActions = {
@@ -171,27 +175,23 @@ function passagePage(
     }
   }
   return page(name, content, {
-    hasDraft: options.hasDraft, beforeHome: options.captureDraft, onPassageBack: leave,
-  }).onBack(leave)
+    hasDraft: options.hasDraft, beforeHome: options.captureDraft, onBack: leave,
+  })
 }
 
 function hasPassageDraft(session: ReflectionSession) {
   return hasDraftText(session.reasoning) || hasDraftText(session.otherSideDraft)
 }
 
-function back(label: string) {
-  return action(label, "back", () => Router.pop(-1, transition))
-}
-
 function validationText(text: string) {
-  return UIText(text).style({ color: "#f1bdce", fontSize: 17 })
+  return wrappedText(text).style({ color: "#f1bdce", fontSize: 17 })
 }
 
 function draftField(name: string, placeholder: string, value: string, update: (text: string) => void) {
   const message = signal("")
   let storedValue = value
   const input = UITextArea().style({
-    minHeight: 92, maxHeight: 168, px: 12, py: 12, fontSize: 19,
+    minHeight: 92, maxHeight: 168, minWidth: 0, alignSelf: "stretch", px: 12, py: 12, fontSize: 19,
     bgColor: surfaceColor, color: "#ffffff", borderRadius: surfaceRadius,
     placeholder, placeholderColor: mutedColor, keyboardShrink: true,
     $focused: { bgColor: "#392939" },
@@ -350,7 +350,7 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
   }
   function goBack() {
     if (confirming.value) confirming.value = false
-    else Router.pop(-1, transition)
+    else popScreen()
   }
 
   Router.push(page("history-record", UIColumn(
@@ -375,9 +375,8 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
         const repeat = repeatAttempt({ kind: "dilemma", item: dilemma }, fromTimeline)
         startDilemma(dilemma, { kind: "record", repeat })
       }, true),
-    ]),
-    action(fromTimeline ? "К попыткам" : "К истории", "back-to-history", goBack)
-  ).style({ gap: 16 })).onBack(goBack), transition)
+    ])
+  ).style({ gap: 16 }), { onBack: goBack }), transition)
 }
 
 function deletionNotice(notice: { value: string }) {
@@ -405,8 +404,7 @@ function openHistory() {
           caption(reasoningPreview(entry.reasoning))
         )
         return action(card, "history-row-" + index, () => openPassageRecord(entry.id, message => { notice.value = message }))
-      })).style({ gap: 12 }),
-    back("К статистике")
+      })).style({ gap: 12 })
   ).style({ gap: 16 }), { footer: deletionNotice(notice) }).onOpen(() => {
     records.value = newestPassages(personalityMemory.getAll())
   })
@@ -444,8 +442,7 @@ function openAnswerChanges() {
           }),
         ]),
       ]
-    }).style({ gap: 12 }),
-    back("К статистике")
+    }).style({ gap: 12 })
   ).style({ gap: 16 })).onOpen(() => {
     groups.value = groupAnswerHistory(personalityMemory.getAll(), classicMemory.getAll())
   }), transition)
@@ -458,7 +455,7 @@ function repeatAttempt(question: TimelineQuestion, fromTimeline: boolean) {
     compare(depth: number) {
       Router.pop(-(depth + 1), transition)
       if (!fromTimeline) {
-        openQuestionTimeline(question, question.kind === "dilemma" ? "К истории" : "К моим ответам")
+        openQuestionTimeline(question)
       }
     },
   }
@@ -470,7 +467,7 @@ function compareAnswers(repeat: RepeatAttempt, depth: number) {
   return action("Сравнить ответы", "compare-answers", () => repeat.compare(depth), true)
 }
 
-function openQuestionTimeline(question: TimelineQuestion, backLabel = "К списку вопросов") {
+function openQuestionTimeline(question: TimelineQuestion) {
   const passages = signal<CompletedPassage[]>([])
   const answers = signal<ClassicAnswer[]>([])
   const notice = signal("")
@@ -497,8 +494,7 @@ function openQuestionTimeline(question: TimelineQuestion, backLabel = "К спи
           () => openClassicRecord(entry.id, true, orderedAnswers[index - 1])
         ))
       return count === 1 ? [...rows, body(nextComparison)] : rows
-    }).style({ gap: 12 }),
-    back(backLabel)
+    }).style({ gap: 12 })
   ).style({ gap: 16 }), { footer: deletionNotice(notice) }).onOpen(() => {
     if (question.kind === "dilemma") {
       passages.value = chronologicalAttempts(personalityMemory.getAll()
@@ -514,17 +510,16 @@ function openMirror() {
   const profile = signal(buildPersonalityProfile(personalityMemory.getAll()))
   Router.push(page("mirror", UIColumn(
     heading("Моя статистика"),
-    UIColumn(
-      UIText(() => "Завершено дилемм: " + profile.value.completedCount)
+    UIColumn(() => [
+      wrappedText("Завершено дилемм: " + profile.value.completedCount)
         .style({ color: "#ffffff", fontSize: 17, fontWeight: 700 }),
-      UIText(() => "Пересмотров позиции: " + profile.value.revisions)
-        .style({ color: mutedColor, fontSize: 16 })
-    ).style({ gap: 5, p: 14, borderRadius: surfaceRadius, bgColor: surfaceColor }),
+      wrappedText("Пересмотров позиции: " + profile.value.revisions)
+        .style({ color: mutedColor, fontSize: 16 }),
+    ]).style({ gap: 5, p: 14, borderRadius: surfaceRadius, bgColor: surfaceColor }),
     action("История", "open-history", openHistory),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     UIColumn(() => mirrorObservations(profile.value)
-      .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 }),
-    back("К началу")
+      .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 })
   ).style({ gap: 16 })).onOpen(() => {
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
   }), transition)
@@ -567,7 +562,7 @@ function openDilemma(category: Category) {
 }
 
 function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
-  const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: 18 }))
+  const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: 18, textAlign: "center" }))
     .style({ width: 32, height: 32, flexShrink: 0, justifyContent: "center", alignItems: "center",
       bgColor: surfacePressed, borderRadius: 12 })
   const description = body(positionText(dilemma, position)).style({
@@ -599,8 +594,7 @@ function openCategories() {
     ...categories.map(category => action(
       infoCard(categoryTitles[category], caption(categoryDescriptions[category])),
       "open-" + category, () => openDilemma(category)
-    ).style({ py: 9 })),
-    back("К офлайн-разделу")
+    ).style({ py: 9 }))
   ).style({ gap: 8 })), transition)
 }
 
@@ -613,17 +607,19 @@ function openOffline() {
   const dilemma = signal(nextRandomDilemma())
   Router.push(page("offline", UIColumn(
     intro("Офлайн", "Дилеммы и мысленные эксперименты доступны без подключения к сети."),
-    action(UIColumn(heading("Случайная дилемма").style({ fontSize: 22 }),
-      UIText(() => dilemma.value.title).style({ color: mutedColor, fontSize: 17 })
-        .named("random-dilemma-title")).style({ gap: 4 }), "open-random",
-      () => startDilemma(dilemma.value, { kind: "random", onReturn: () => {
+    UIColumn(() => {
+      // Rebuild the card to remeasure its title on native Android when it changes.
+      const current = dilemma.value
+      return [action(UIColumn(heading("Случайная дилемма").style({ fontSize: 22 }),
+        caption(current.title).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
+      () => startDilemma(current, { kind: "random", onReturn: () => {
         dilemma.value = nextRandomDilemma()
-      } }), true),
+      } }), true)]
+    }),
     action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
       "open-categories", openCategories),
     action(infoCard("Популярные дилеммы", caption("Классические мысленные эксперименты со свободным ответом")),
-      "open-classics", openClassics),
-    back("К началу")
+      "open-classics", openClassics)
   ).style({ gap: 14 })), transition)
 }
 
@@ -636,8 +632,7 @@ function openClassicAnswers() {
       if (!experiment) return null
       return action(infoCard(experiment.title, completionTime(entry.completedAt),
         body(reasoningPreview(entry.answer))), "classic-answer-" + index, () => openClassicRecord(entry.id))
-    })).style({ gap: 16 }),
-    back("К подборке")
+    })).style({ gap: 16 })
   ).style({ gap: 16 })).onOpen(() => {
     answers.value = newestPassages(classicMemory.getAll())
   }), transition)
@@ -669,16 +664,15 @@ function openClassicRecord(id: string, fromTimeline = false, previous?: ClassicA
     action("Ответить снова", "answer-again", () => {
       const repeat = repeatAttempt({ kind: "classic", item: experiment }, fromTimeline)
       openClassicExperiment(experiment, repeat)
-    }, true),
-    back(fromTimeline ? "К попыткам" : "К моим ответам")
+    }, true)
   ).style({ gap: 16 })), transition)
 }
 
 function infoCard(title: string, ...details: ReturnType<typeof UIText>[]) {
   return UIColumn(
-    UIText(title).style({ color: primaryText, fontSize: 20, fontWeight: 700 }),
+    wrappedText(title).style({ color: primaryText, fontSize: 20, fontWeight: 700 }),
     ...details
-  ).style({ flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: "stretch", gap: 6 })
+  ).style({ minWidth: 0, alignSelf: "stretch", gap: 6 })
 }
 
 function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAttempt) {
@@ -761,8 +755,7 @@ function openClassics() {
       infoCard(experiment.title, body(experiment.description)),
       "classic-" + experiment.id,
       () => openClassicExperiment(experiment)
-    )),
-    back("К офлайн-разделу")
+    ))
   ).style({ gap: 14 })), transition)
 }
 
@@ -784,10 +777,10 @@ function homeRow(title: string, description: string, name: string, onTap: () => 
 const statisticsButton = UIButton(UIRow(
   UIRow(...[7, 12, 17].map(height =>
     UIColumn().style({ width: 4, height, borderRadius: 2, bgColor: accentText })
-  )).style({ gap: 3, alignItems: "flex-end" }),
-  UIText("Моя статистика").style({ color: accentText, fontSize: 18, fontWeight: 700 })
-).style({ gap: 10, alignItems: "center" })).named("open-mirror")
-  .style({ mx: -homeActionInset, px: homeActionInset, minHeight: 48, alignSelf: "flex-start",
+  )).style({ gap: 3, alignItems: "flex-end", flexShrink: 0 }),
+  UIText("Моя статистика").style({ color: accentText, fontSize: 18, fontWeight: 700, minWidth: 0, flexShrink: 1 })
+).style({ gap: 10, minWidth: 0, flexShrink: 1, alignItems: "center" })).named("open-mirror")
+  .style({ mx: -homeActionInset, px: homeActionInset, minHeight: 48, alignSelf: "flex-start", maxWidth: "100%",
     borderRadius: surfaceRadius, $pressed: { bgColor: surfacePressed } }).onClick(openMirror)
 
 Router.init(UIScreen(
