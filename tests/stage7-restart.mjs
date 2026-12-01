@@ -37,7 +37,7 @@ async function tap(session, target, expectedScreen, keyboardOpen = false) {
   const viewport = requiredNode(session, "page-scroll").rect
   const rect = requiredNode(session, target).rect
   const center = rect.y + rect.height / 2
-  if (target !== "back-home" && (center < viewport.y || center >= viewport.y + viewport.height)) {
+  if (!["back-home", "passage-back"].includes(target) && (center < viewport.y || center >= viewport.y + viewport.height)) {
     await session.scroll(center - viewport.y - viewport.height / 2)
   }
   if (keyboardOpen) {
@@ -241,7 +241,7 @@ async function verifyRepeatAnswers(session, disk) {
   screenText(session, dilemma.question)
   assert.equal(session.find("record-reasoning"), null)
   assert.ok(session.find("choose-A") && session.find("choose-B"))
-  await tap(session, "back-to-answer-record", "history-record")
+  await tap(session, "passage-back", "history-record")
   assert.deepEqual(read(storageKey), [originalPassage])
   await openReasoning(session, "answer-again", "B")
   assert.equal(session.value("reasoning-input"), "")
@@ -277,9 +277,7 @@ async function verifyRepeatAnswers(session, disk) {
   await openReasoning(session, "answer-again", "A")
   assert.equal(session.value("reasoning-input"), "")
   await enter(session, "reasoning-input", "Черновик, который я удалю.")
-  await tap(session, "back", "counter-A", true)
-  await tap(session, "back-to-dilemma", "dilemma")
-  await tap(session, "back-to-answer-record", "draft-exit-confirmation")
+  await tap(session, "passage-back", "draft-exit-confirmation", true)
   await tap(session, "discard-and-return", "history-record")
   assert.deepEqual(read(storageKey), [originalPassage, newPassage])
   await tap(session, "back-to-history", "question-timeline")
@@ -318,7 +316,7 @@ async function verifyRepeatAnswers(session, disk) {
   assert.equal(session.value("classic-input"), "")
   assert.equal(session.find("classic-saved-answer"), null)
   await enter(session, "classic-input", "Черновик без сохранения.")
-  await tap(session, "back-to-answer-record", "draft-exit-confirmation", true)
+  await tap(session, "passage-back", "draft-exit-confirmation", true)
   await tap(session, "discard-and-return", "classic-answer")
   assert.deepEqual(read(classicKey), [originalClassic])
   await tap(session, "answer-again", "classic-experiment")
@@ -394,9 +392,8 @@ for (const { name, ...profile } of profiles) {
     await enter(session, "reasoning-input", firstReasoning)
     await tap(session, "reasoning-next", "other-side", true)
     await enter(session, "other-side-input", argument)
-    await tap(session, "back", "reasoning", true)
-    assert.equal(session.value("reasoning-input"), firstReasoning)
-    await tap(session, "reasoning-next", "other-side")
+    await tap(session, "passage-back", "draft-exit-confirmation", true)
+    await tap(session, "stay-with-draft", "other-side")
     assert.equal(session.value("other-side-input"), argument)
     await enter(session, "other-side-input", argument)
     await tap(session, "other-side-next", "outcome", true)
@@ -406,8 +403,8 @@ for (const { name, ...profile } of profiles) {
 
     await openReasoning(session, "open-random", "B")
     await enter(session, "reasoning-input", secondReasoning)
-    await tap(session, "back", "counter-B", true)
-    await tap(session, "open-reasoning", "reasoning")
+    await tap(session, "passage-back", "draft-exit-confirmation", true)
+    await tap(session, "stay-with-draft", "reasoning")
     assert.equal(session.value("reasoning-input"), secondReasoning)
     await tap(session, "reasoning-next", "other-side")
     await enter(session, "other-side-input", "Черновик для проверки пропуска.\nВторая строка.")
@@ -466,9 +463,8 @@ for (const { name, ...profile } of profiles) {
     await enter(session, "classic-input", firstReasoning)
     await tap(session, "classic-next", "classic-follow-up", true)
     await enter(session, "classic-addition", argument)
-    await tap(session, "back", "classic-experiment", true)
-    assert.equal(session.value("classic-input"), firstReasoning)
-    await tap(session, "classic-next", "classic-follow-up")
+    await tap(session, "passage-back", "draft-exit-confirmation", true)
+    await tap(session, "stay-with-draft", "classic-follow-up")
     assert.equal(session.value("classic-addition"), argument)
     await enter(session, "classic-addition", argument)
     failClassicWrite = true
@@ -570,12 +566,8 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "open-reasoning", "reasoning")
     await enter(session, "reasoning-input", "Проверочное рассуждение для дилеммы " + selectedDilemma.id)
     if (index === 0) {
-      await tap(session, "back", "counter-A", true)
-      await tap(session, "back-to-dilemma", "dilemma")
-      await tap(session, "back-to-categories", "draft-exit-confirmation")
-      await tap(session, "stay-with-draft", "dilemma")
-      await tap(session, "choose-A", "counter-A")
-      await tap(session, "open-reasoning", "reasoning")
+      await tap(session, "passage-back", "draft-exit-confirmation", true)
+      await tap(session, "stay-with-draft", "reasoning")
       assert.equal(session.value("reasoning-input"), "Проверочное рассуждение для дилеммы " + selectedDilemma.id)
     }
     await tap(session, "reasoning-next", "other-side", index !== 0)
@@ -597,7 +589,7 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "classic-next", "classic-follow-up", true)
     screenText(session, followUp)
     await tap(session, "classic-save", "classic-confirmation")
-    await tap(session, "classic-back-to-collection", "classics")
+    await tap(session, "passage-back", "classics")
   }
   await tap(session, "classic-open-answers", "classic-answers")
   for (const [index, { title }] of [...addedExperiments].reverse().entries()) {

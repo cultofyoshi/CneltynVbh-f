@@ -1,10 +1,10 @@
 {
   "name": "PARADOX",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "plugins": {},
   "android": {
     "applicationId": "com.cultofyoshi.paradox",
-    "versionCode": 4,
+    "versionCode": 5,
     "sdk": "2.14.10",
     "variant": "auto"
   }

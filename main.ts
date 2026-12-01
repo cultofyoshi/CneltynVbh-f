@@ -57,6 +57,7 @@ function textBlock(label: string, text: string, name?: string) {
 
 type PageOptions = {
   footer?: ReturnType<typeof UIColumn>
+  onPassageBack?: () => void
   hasDraft?: () => boolean
   beforeHome?: () => void
   showHomeShortcut?: boolean
@@ -83,8 +84,18 @@ function homeShortcut(options: PageOptions) {
 function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
   const footer = options.footer ? [options.footer] : []
   if (options.showHomeShortcut !== false) {
-    footer.push(UIColumn(homeShortcut(options))
-      .style({ alignItems: "flex-end", flexShrink: 0, px: gutter, pt: 4, pb: 4 })
+    const navigation = options.onPassageBack
+      ? UIRow(
+        UIButton(UIText("Назад").style({ color: primaryText, fontSize: 16, fontWeight: 700 }))
+          .named("passage-back")
+          .style({ minHeight: 44, px: 18, py: 10, borderRadius: 24, bgColor: surfaceColor,
+            $pressed: { bgColor: surfacePressed } })
+          .onClick(options.onPassageBack),
+        homeShortcut(options)
+      ).style({ justifyContent: "space-between", alignItems: "center", gap: 8 })
+      : UIRow(homeShortcut(options)).style({ justifyContent: "flex-end" })
+    footer.push(UIColumn(navigation)
+      .style({ flexShrink: 0, px: gutter, pt: 4, pb: 4 })
       .named("home-shortcut-footer"))
   }
   return UIScreen(
@@ -130,20 +141,46 @@ function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
   ).style({ gap: 16 }), { showHomeShortcut: false }).onBack(stay), transition)
 }
 
-function leaveRepeat(hasDraft: boolean) {
-  if (hasDraft) confirmDraftExit("Вернуться к записи", "discard-and-return", () => Router.pop(-2, transition))
-  else Router.pop(-1, transition)
+const sourceActions = {
+  category: { confirm: "Вернуться к категориям", discard: "discard-and-return-to-categories" },
+  random: { confirm: "Вернуться к случайной дилемме", discard: "discard-and-return-to-offline" },
+  collection: { confirm: "Вернуться к подборке", discard: "discard-and-return-to-collection" },
+  record: { confirm: "Вернуться к записи", discard: "discard-and-return" },
+}
+
+type PassageSource =
+  | { kind: "category" | "collection" }
+  | { kind: "random"; onReturn: () => void }
+  | { kind: "record"; repeat: RepeatAttempt }
+
+function passagePage(
+  name: string, content: ReturnType<typeof UIColumn>, source: PassageSource, depth: number,
+  options: { hasDraft?: () => boolean; captureDraft?: () => void } = {},
+) {
+  const destination = sourceActions[source.kind]
+  function returnToSource(screens: number) {
+    if (source.kind === "random") source.onReturn()
+    Router.pop(-screens, transition)
+  }
+  function leave() {
+    options.captureDraft?.()
+    if (options.hasDraft?.()) {
+      confirmDraftExit(destination.confirm, destination.discard, () => returnToSource(depth + 1))
+    } else {
+      returnToSource(depth)
+    }
+  }
+  return page(name, content, {
+    hasDraft: options.hasDraft, beforeHome: options.captureDraft, onPassageBack: leave,
+  }).onBack(leave)
 }
 
 function hasPassageDraft(session: ReflectionSession) {
   return hasDraftText(session.reasoning) || hasDraftText(session.otherSideDraft)
 }
 
-function back(label: string, beforePop?: () => void) {
-  return action(label, "back", () => {
-    beforePop?.()
-    Router.pop(-1, transition)
-  })
+function back(label: string) {
+  return action(label, "back", () => Router.pop(-1, transition))
 }
 
 function validationText(text: string) {
@@ -194,12 +231,12 @@ function draftField(name: string, placeholder: string, value: string, update: (t
   }
 }
 
-type PassageFlow = ReflectionSession & { repeat?: RepeatAttempt }
+type PassageFlow = ReflectionSession & { source: PassageSource }
 
 function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlow) {
   const field = draftField("reasoning-input", "Твоё обоснование", session.reasoning,
     text => { session.reasoning = text })
-  const screen = page("reasoning", UIColumn(
+  const screen = passagePage("reasoning", UIColumn(
     intro("Своё рассуждение", "Почему ты выбрал эту позицию?"),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
     field.content,
@@ -207,9 +244,10 @@ function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlo
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) {
         openOtherSide(dilemma, position, session)
       }
-    }, true),
-    back("К контраргументу", field.leave)
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave })
+    }, true)
+  ).style({ gap: 16 }), session.source, 3, {
+    hasDraft: () => hasPassageDraft(session), captureDraft: field.leave,
+  })
     .onOpen(field.restore)
   Router.push(screen, transition)
 }
@@ -218,7 +256,7 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: PassageFlow
   const side = otherSideFor(dilemma, initial)
   const field = draftField("other-side-input", "Аргумент за другую сторону", session.otherSideDraft,
     text => { session.otherSideDraft = text })
-  const screen = page("other-side", UIColumn(
+  const screen = passagePage("other-side", UIColumn(
     intro("Другая сторона", "Попробуй привести сильный аргумент за противоположную позицию."),
     textBlock("Защити позицию · " + positionLabel(side.position), side.text),
     caption(side.hint),
@@ -230,23 +268,24 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: PassageFlow
     action("Пропустить", "skip-other-side", () => {
       field.leave()
       openOutcome(dilemma, initial, session, { skipped: true })
-    }),
-    back("К рассуждению", field.leave)
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session), beforeHome: field.leave })
+    })
+  ).style({ gap: 16 }), session.source, 4, {
+    hasDraft: () => hasPassageDraft(session), captureDraft: field.leave,
+  })
     .onOpen(field.restore)
   Router.push(screen, transition)
 }
 
 function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: CompletedPassage) {
   const result = signal(personalityMemory.save(completed))
-  const repeat = session.repeat
+  const repeat = session.source.kind === "record" ? session.source.repeat : undefined
 
   function editRejectedAnswer() {
     if (result.value.outcome === "invalid" && session.reopenRejected(completed)) {
       Router.pop(-1, transition)
     }
   }
-  Router.replace(page("confirmation", UIColumn(
+  Router.replace(passagePage("confirmation", UIColumn(
     heading(hasRevisedPosition(completed) ? "Ты изменил позицию" : "Ты остался при своём выборе"),
     textBlock("Итоговая позиция · " + positionLabel(completed.finalPosition),
       positionText(dilemma, completed.finalPosition)).style({ bgColor: surfaceColor, p: 16, borderRadius: surfaceRadius }),
@@ -276,12 +315,10 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
       }
       return [caption("Ответ сохранён.")]
     }).style({ gap: 12 }),
-    UIColumn(() => repeat && result.value.outcome !== "invalid" ? repeatResultActions(repeat) : [])
+    UIColumn(() => repeat && result.value.outcome !== "invalid" ? [compareAnswers(repeat, 5)] : [])
       .style({ gap: 12 })
-  ).style({ gap: 16 }), { hasDraft: () => result.value.outcome === "invalid" && hasPassageDraft(session) }).onBack(() => {
-    if (result.value.outcome === "invalid") editRejectedAnswer()
-    else if (repeat) repeat.returnToRecord()
-    else goHome()
+  ).style({ gap: 16 }), session.source, 5, {
+    hasDraft: () => result.value.outcome === "invalid" && hasPassageDraft(session),
   }), transition)
 }
 
@@ -336,7 +373,7 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
     UIColumn(() => confirming.value ? [] : [
       action("Ответить снова", "answer-again", () => {
         const repeat = repeatAttempt({ kind: "dilemma", item: dilemma }, fromTimeline)
-        startDilemma(dilemma, { repeat })
+        startDilemma(dilemma, { kind: "record", repeat })
       }, true),
     ]),
     action(fromTimeline ? "К попыткам" : "К истории", "back-to-history", goBack)
@@ -417,12 +454,9 @@ function openAnswerChanges() {
 type TimelineQuestion = { kind: "dilemma"; item: Dilemma } | { kind: "classic"; item: ClassicExperiment }
 
 function repeatAttempt(question: TimelineQuestion, fromTimeline: boolean) {
-  // The confirmation replaces the final input screen in each route.
-  const repeatScreens = question.kind === "dilemma" ? 5 : 2
   return {
-    returnToRecord: () => Router.pop(-repeatScreens, transition),
-    compare() {
-      Router.pop(-(repeatScreens + 1), transition)
+    compare(depth: number) {
+      Router.pop(-(depth + 1), transition)
       if (!fromTimeline) {
         openQuestionTimeline(question, question.kind === "dilemma" ? "К истории" : "К моим ответам")
       }
@@ -432,11 +466,8 @@ function repeatAttempt(question: TimelineQuestion, fromTimeline: boolean) {
 
 type RepeatAttempt = ReturnType<typeof repeatAttempt>
 
-function repeatResultActions(repeat: RepeatAttempt) {
-  return [
-    action("Сравнить ответы", "compare-answers", repeat.compare, true),
-    action("К записи", "back-to-answer-record", repeat.returnToRecord),
-  ]
+function compareAnswers(repeat: RepeatAttempt, depth: number) {
+  return action("Сравнить ответы", "compare-answers", () => repeat.compare(depth), true)
 }
 
 function openQuestionTimeline(question: TimelineQuestion, backLabel = "К списку вопросов") {
@@ -492,7 +523,8 @@ function openMirror() {
     action("История", "open-history", openHistory),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     UIColumn(() => mirrorObservations(profile.value)
-      .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 })
+      .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 }),
+    back("К началу")
   ).style({ gap: 16 })).onOpen(() => {
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
   }), transition)
@@ -507,29 +539,31 @@ function openOutcome(dilemma: Dilemma, initial: Position, session: PassageFlow, 
   }
 
   const opposite = oppositePosition(initial)
-  Router.push(page("outcome", UIColumn(
+  Router.push(passagePage("outcome", UIColumn(
     intro("Итог", "После рассуждения ты сохраняешь свой выбор или меняешь позицию?"),
     textBlock("Исходная позиция · " + positionLabel(initial), positionText(dilemma, initial)),
     textBlock("Другая позиция · " + positionLabel(opposite), positionText(dilemma, opposite)),
     action("Оставить свой выбор", "keep-position", () => finish("keep"), true),
-    action("Изменить позицию", "change-position", () => finish("change")),
-    back("К другой стороне")
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) }), transition)
+    action("Изменить позицию", "change-position", () => finish("change"))
+  ).style({ gap: 16 }), session.source, 5, {
+    hasDraft: () => hasPassageDraft(session),
+  }), transition)
 }
 
 function openCounterargument(dilemma: Dilemma, position: Position, session: PassageFlow) {
-  Router.push(page("counter-" + position, UIColumn(
+  Router.push(passagePage("counter-" + position, UIColumn(
     UIColumn(caption(dilemma.title), heading("Контраргумент")).style({ gap: 5 }),
     textBlock("Возражение к позиции " + positionLabel(position), counterargumentFor(dilemma, position)),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
-    action("Дальше", "open-reasoning", () => openReasoning(dilemma, position, session), true),
-    action("К дилемме", "back-to-dilemma", () => Router.pop(-1, transition))
-  ).style({ gap: 16 }), { hasDraft: () => hasPassageDraft(session) }), transition)
+    action("Дальше", "open-reasoning", () => openReasoning(dilemma, position, session), true)
+  ).style({ gap: 16 }), session.source, 2, {
+    hasDraft: () => hasPassageDraft(session),
+  }), transition)
 }
 
 function openDilemma(category: Category) {
   const dilemma = nextCategoryDilemma(category)
-  startDilemma(dilemma, { fromCategories: true })
+  startDilemma(dilemma, { kind: "category" })
 }
 
 function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
@@ -543,35 +577,19 @@ function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
     .style({ minHeight: 56, alignSelf: "stretch", py: 10, px: 14 })
 }
 
-function startDilemma(dilemma: Dilemma, { repeat, fromCategories }: {
-  repeat?: RepeatAttempt
-  fromCategories?: boolean
-}) {
-  const session: PassageFlow = Object.assign(createReflectionSession(dilemma), { repeat })
-  function leave() {
-    const hasDraft = hasPassageDraft(session)
-    if (repeat) leaveRepeat(hasDraft)
-    else if (hasDraft) {
-      const label = fromCategories ? "Вернуться к категориям" : "Вернуться в офлайн-раздел"
-      const name = fromCategories ? "discard-and-return-to-categories" : "discard-and-return-to-offline"
-      confirmDraftExit(label, name, () => Router.pop(-2, transition))
-    }
-    else Router.pop(-1, transition)
-  }
+function startDilemma(dilemma: Dilemma, source: PassageSource) {
+  const session: PassageFlow = Object.assign(createReflectionSession(dilemma), { source })
   function pick(position: Position) {
     session.chooseInitial(position)
     openCounterargument(dilemma, position, session)
   }
 
-  const screen = page("dilemma", UIColumn(
+  const screen = passagePage("dilemma", UIColumn(
     UIColumn(metadata(dilemma), heading(dilemma.title).named("dilemma-title")).style({ gap: 5 }),
     body(dilemma.question),
     positionCard(dilemma, "A", () => pick("A")),
-    positionCard(dilemma, "B", () => pick("B")),
-    ...(repeat ? [action("К записи", "back-to-answer-record", leave)] : []),
-    ...(fromCategories ? [action("К категориям", "back-to-categories", leave)] : [])
-  ).style({ gap: 12 }), { hasDraft: () => hasPassageDraft(session) })
-  screen.onBack(leave)
+    positionCard(dilemma, "B", () => pick("B"))
+  ).style({ gap: 12 }), source, 1, { hasDraft: () => hasPassageDraft(session) })
   Router.push(screen, transition)
 }
 
@@ -581,22 +599,31 @@ function openCategories() {
     ...categories.map(category => action(
       infoCard(categoryTitles[category], caption(categoryDescriptions[category])),
       "open-" + category, () => openDilemma(category)
-    ).style({ py: 9 }))
+    ).style({ py: 9 })),
+    back("К офлайн-разделу")
   ).style({ gap: 8 })), transition)
 }
 
 function openOffline() {
-  const dilemma = pickDifferentDilemma(Math.random(), previousOfflineDilemmaId ?? "")
-  previousOfflineDilemmaId = dilemma.id
+  function nextRandomDilemma() {
+    const dilemma = pickDifferentDilemma(Math.random(), previousOfflineDilemmaId ?? "")
+    previousOfflineDilemmaId = dilemma.id
+    return dilemma
+  }
+  const dilemma = signal(nextRandomDilemma())
   Router.push(page("offline", UIColumn(
     intro("Офлайн", "Дилеммы и мысленные эксперименты доступны без подключения к сети."),
     action(UIColumn(heading("Случайная дилемма").style({ fontSize: 22 }),
-      caption(dilemma.title).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
-      () => startDilemma(dilemma, {}), true),
+      UIText(() => dilemma.value.title).style({ color: mutedColor, fontSize: 17 })
+        .named("random-dilemma-title")).style({ gap: 4 }), "open-random",
+      () => startDilemma(dilemma.value, { kind: "random", onReturn: () => {
+        dilemma.value = nextRandomDilemma()
+      } }), true),
     action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
       "open-categories", openCategories),
     action(infoCard("Популярные дилеммы", caption("Классические мысленные эксперименты со свободным ответом")),
-      "open-classics", openClassics)
+      "open-classics", openClassics),
+    back("К началу")
   ).style({ gap: 14 })), transition)
 }
 
@@ -658,6 +685,7 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
   let answer = ""
   let addition = ""
   const hasDraft = () => hasDraftText(answer) || hasDraftText(addition)
+  const source: PassageSource = repeat ? { kind: "record", repeat } : { kind: "collection" }
 
   function openFollowUp() {
     const field = draftField("classic-addition", "Дополнение по желанию", addition, value => { addition = value })
@@ -677,11 +705,7 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
         return
       }
 
-      function goToCollection() {
-        Router.pop(-2, transition)
-      }
-
-      Router.replace(page("classic-confirmation", UIColumn(
+      Router.replace(passagePage("classic-confirmation", UIColumn(
         heading(experiment.title),
         UIColumn(() => {
           const status = result.value
@@ -699,40 +723,33 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
           }
           return [body("Ответ сохранён.")]
         }).style({ gap: 12 }),
-        ...(repeat ? repeatResultActions(repeat) : [action("К подборке", "classic-back-to-collection", goToCollection, true)])
-      ).style({ gap: 16 })).onBack(repeat?.returnToRecord ?? goToCollection), transition)
+        ...(repeat ? [compareAnswers(repeat, 2)] : [])
+      ).style({ gap: 16 }), source, 2), transition)
     }
 
-    const screen = page("classic-follow-up", UIColumn(
+    const screen = passagePage("classic-follow-up", UIColumn(
       intro("Уточняющий вопрос", experiment.followUp),
       field.content,
       UIColumn(() => error.value ? [validationText(error.value)] : []),
-      action("Сохранить ответ", "classic-save", save, true),
-      back("К первому вопросу", field.leave)
-    ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave }).onOpen(field.restore)
+      action("Сохранить ответ", "classic-save", save, true)
+    ).style({ gap: 16 }), source, 2, {
+      hasDraft, captureDraft: field.leave,
+    }).onOpen(field.restore)
     Router.push(screen, transition)
   }
 
   const field = draftField("classic-input", "Твой ответ", answer, value => { answer = value })
-  const leave = () => {
-    field.leave()
-    if (repeat) leaveRepeat(hasDraft())
-    else if (hasDraft()) confirmDraftExit("Вернуться к подборке", "discard-and-return-to-collection",
-      () => Router.pop(-2, transition))
-    else Router.pop(-1, transition)
-  }
-  const screen = page("classic-experiment", UIColumn(
+  const screen = passagePage("classic-experiment", UIColumn(
     heading(experiment.title),
     body(experiment.situation),
     body(experiment.question),
     field.content,
     action("Дальше", "classic-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()
-    }, true),
-    repeat ? action("К записи", "back-to-answer-record", leave) : action("К подборке", "back", leave)
-  ).style({ gap: 16 }), { hasDraft, beforeHome: field.leave })
-  screen.onOpen(field.restore)
-  screen.onBack(leave)
+    }, true)
+  ).style({ gap: 16 }), source, 1, {
+    hasDraft, captureDraft: field.leave,
+  }).onOpen(field.restore)
   Router.push(screen, transition)
 }
 
@@ -744,7 +761,8 @@ function openClassics() {
       infoCard(experiment.title, body(experiment.description)),
       "classic-" + experiment.id,
       () => openClassicExperiment(experiment)
-    ))
+    )),
+    back("К офлайн-разделу")
   ).style({ gap: 14 })), transition)
 }
 

@@ -24,7 +24,7 @@ async function tap(session, target, expectedScreen, keyboardOpen = false) {
   const viewport = requiredNode(session, "page-scroll").rect
   const node = requiredNode(session, target)
   const center = node.rect.y + node.rect.height / 2
-  if (target !== "back-home" && (center < viewport.y || center >= viewport.y + viewport.height)) {
+  if (!["back-home", "passage-back"].includes(target) && (center < viewport.y || center >= viewport.y + viewport.height)) {
     await session.scroll(center - viewport.y - viewport.height / 2)
   }
   if (keyboardOpen) assert.equal(requiredNode(session, "page-scroll").rect.height, viewport.height)
@@ -88,7 +88,7 @@ for (const { name, ...profile } of profiles) {
     await enter(session, "classic-input", "Завершённый ответ для повтора.")
     await tap(session, "classic-next", "classic-follow-up", true)
     await tap(session, "classic-save", "classic-confirmation")
-    await tap(session, "classic-back-to-collection", "classics")
+    await tap(session, "passage-back", "classics")
     await tap(session, "classic-open-answers", "classic-answers")
     await tap(session, "classic-answer-0", "classic-answer")
     await tap(session, "answer-again", "classic-experiment")
@@ -133,6 +133,65 @@ for (const { name, ...profile } of profiles) {
     assert.equal(JSON.parse(disk.get(personalityKey)).entries.length, 1,
       "Discarded repeat from history must not create a duplicate passage")
 
+    await tap(session, "open-offline", "offline")
+    const firstRandom = requiredNode(session, "random-dilemma-title").text
+    await tap(session, "open-random", "dilemma")
+    assert.equal(requiredNode(session, "dilemma-title").text, firstRandom)
+    await tap(session, "passage-back", "offline")
+    const nextRandom = requiredNode(session, "random-dilemma-title").text
+    assert.notEqual(nextRandom, firstRandom)
+    await tap(session, "open-random", "dilemma")
+    assert.equal(requiredNode(session, "dilemma-title").text, nextRandom)
+    await tap(session, "choose-A", "counter-A")
+    await tap(session, "passage-back", "offline")
+    await tap(session, "open-categories", "categories")
+    await tap(session, "open-IDENTITY", "dilemma")
+    const firstCategory = requiredNode(session, "dilemma-title").text
+    await tap(session, "passage-back", "categories")
+    await tap(session, "open-IDENTITY", "dilemma")
+    assert.notEqual(requiredNode(session, "dilemma-title").text, firstCategory)
+    await tap(session, "choose-A", "counter-A")
+    await tap(session, "open-reasoning", "reasoning")
+    await enter(session, "reasoning-input", reasoningDraft)
+    await tap(session, "passage-back", "draft-exit-confirmation", true)
+    await tap(session, "stay-with-draft", "reasoning")
+    assert.equal(session.value("reasoning-input"), reasoningDraft)
+    await tap(session, "reasoning-next", "other-side")
+    await enter(session, "other-side-input", additionDraft)
+    await tap(session, "passage-back", "draft-exit-confirmation", true)
+    await tap(session, "stay-with-draft", "other-side")
+    assert.equal(session.value("other-side-input"), additionDraft)
+    await tap(session, "other-side-next", "outcome")
+    await tap(session, "passage-back", "draft-exit-confirmation")
+    await tap(session, "stay-with-draft", "outcome")
+    await tap(session, "keep-position", "confirmation")
+    await tap(session, "passage-back", "categories")
+    assert.equal(JSON.parse(disk.get(personalityKey)).entries.length, 2)
+
+    await tap(session, "back-home", "home")
+    await openClassics(session, "heap")
+    await enter(session, "classic-input", heapDraft)
+    await tap(session, "classic-next", "classic-follow-up", true)
+    await enter(session, "classic-addition", additionDraft)
+    await tap(session, "passage-back", "draft-exit-confirmation", true)
+    await tap(session, "stay-with-draft", "classic-follow-up")
+    assert.equal(session.value("classic-addition"), additionDraft)
+    await tap(session, "passage-back", "draft-exit-confirmation")
+    await tap(session, "discard-and-return-to-collection", "classics")
+    assert.equal(JSON.parse(disk.get(classicKey)).entries.length, 1)
+    await tap(session, "classic-open-answers", "classic-answers")
+    await tap(session, "classic-answer-0", "classic-answer")
+    await tap(session, "answer-again", "classic-experiment")
+    await tap(session, "passage-back", "classic-answer")
+    await tap(session, "answer-again", "classic-experiment")
+    await enter(session, "classic-input", "Сохранённый повтор.")
+    await tap(session, "classic-next", "classic-follow-up", true)
+    await tap(session, "classic-save", "classic-confirmation")
+    await tap(session, "passage-back", "classic-answer")
+    assert.equal(JSON.parse(disk.get(classicKey)).entries.length, 2)
+    assert.ok(session.find("Завершённый ответ для повтора."))
+
+    console.log(`${name}: все четыре источника, возврат из промежуточных шагов и после сохранения проверены`)
     console.log(`${name}: популярные дилеммы, повтор из сохранённой записи и обычная дилемма — отмена сохраняет черновик, подтверждение возвращает домой без лишней записи`)
     assert.deepEqual(session.warnings, [])
   } finally {

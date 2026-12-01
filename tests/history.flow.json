@@ -33,6 +33,7 @@
     {"tap":"reasoning-next","expect":{"screen":"other-side"}},
     {"type":"other-side-input","text":"Первый довод.\nВторой довод."},
     {"scroll":1000},
+    {"scroll":-100},
     {"tap":"other-side-next","expect":{"screen":"outcome"}},
     {"scroll":1000},
     {"tap":"change-position","expect":{"screen":"confirmation","text":"Ответ сохранён."}},

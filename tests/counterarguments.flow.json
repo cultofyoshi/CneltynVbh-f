@@ -30,15 +30,11 @@
     {
       "scroll": 1000,
       "expect": {
-        "text": "К дилемме"
+        "text": "Назад"
       }
     },
-    {
-      "tap": "back-to-dilemma",
-      "expect": {
-        "screen": "dilemma"
-      }
-    },
+    {"tap":"passage-back","expect":{"screen":"categories"}},
+    {"tap":"open-IDENTITY","expect":{"screen":"dilemma"}},
     {
       "scroll": 1000
     },
