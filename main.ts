@@ -8,6 +8,7 @@ import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
 import { categoryDescriptions, categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
+import { maxReviewAnswer, requestArgumentReview, type ReviewInput, type ReviewResult } from "./src/argumentReview"
 
 const categories = Object.keys(categoryTitles) as Category[]
 const pageColor = "#1b151e"
@@ -150,10 +151,11 @@ const sourceActions = {
   random: { confirm: "Вернуться к случайной дилемме", discard: "discard-and-return-to-offline" },
   collection: { confirm: "Вернуться к подборке", discard: "discard-and-return-to-collection" },
   record: { confirm: "Вернуться к записи", discard: "discard-and-return" },
+  online: { confirm: "Вернуться к выбору вопроса", discard: "discard-and-return-online" },
 }
 
 type PassageSource =
-  | { kind: "category" | "collection" }
+  | { kind: "category" | "collection" | "online" }
   | { kind: "random"; onReturn: () => void }
   | { kind: "record"; repeat: RepeatAttempt }
 
@@ -219,10 +221,14 @@ function draftField(name: string, placeholder: string, value: string, update: (t
       .style({ gap: 4 }),
     leave,
     restore,
-    read(prompt: string) {
+    read(prompt: string, maxLength?: number) {
       const text = input.value
       if (!hasDraftText(text)) {
         message.value = prompt
+        return null
+      }
+      if (maxLength !== undefined && text.length > maxLength) {
+        message.value = "Для разбора сократи ответ до " + maxLength + " символов."
         return null
       }
       leave()
@@ -233,6 +239,58 @@ function draftField(name: string, placeholder: string, value: string, update: (t
 
 type PassageFlow = ReflectionSession & { source: PassageSource }
 
+function openArgumentReview(input: ReviewInput, source: PassageSource, depth: number, fallback: string) {
+  const state = signal<ReviewResult | "preview" | "waiting">("preview")
+  let generation = 0
+
+  async function submit() {
+    if (state.value === "waiting" || (typeof state.value !== "string" && state.value.kind === "success")) return
+    const current = ++generation
+    state.value = "waiting"
+    const result = await requestArgumentReview(input)
+    if (generation === current) state.value = result
+  }
+
+  const errors = {
+    network: "Не удалось подключиться. Проверь интернет или продолжи рассуждение.",
+    limited: "Слишком много запросов. Попробуй немного позже.",
+    service: "Сервис разбора пока недоступен. Попробуй позже.",
+    unconfigured: "Сервис разбора пока недоступен в этой сборке.",
+    timeout: "Ответ задержался. Попробуй ещё раз или продолжи рассуждение.",
+  }
+
+  const screen = passagePage("argument-review", UIColumn(
+    heading("Разбор аргумента"),
+    UIColumn(() => {
+      const current = state.value
+      if (current === "waiting") return [body("Разбираем аргумент…").named("review-waiting")]
+      if (current === "preview") return [
+        caption("Будут отправлены только данные ниже. История и другие ответы останутся на устройстве."),
+        textBlock("Вопрос", input.question, "review-question"),
+        ...(input.position ? [textBlock("Твоя позиция", input.position, "review-position")] : []),
+        textBlock("Твой ответ", input.answer, "review-answer"),
+        action("Отправить на разбор", "send-review", submit, true),
+      ]
+      if (current.kind === "success") return [
+        textBlock("Сильный довод", current.review.strongPoint, "review-strong-point"),
+        textBlock("Допущение", current.review.assumption, "review-assumption"),
+        textBlock("Контрвопрос", current.review.counterQuestion, "review-counter-question"),
+      ]
+      return [
+        validationText(errors[current.kind]).named("review-error"),
+        textBlock("Вопрос для продолжения", fallback),
+        ...(current.kind === "unconfigured" ? [] : [action("Повторить запрос", "retry-review", submit)]),
+      ]
+    }).style({ gap: 14 }),
+    action("Продолжить рассуждение", "continue-reasoning", popScreen),
+  ).style({ gap: 16 }), source, depth, { hasDraft: () => true })
+  screen.onClose(() => {
+    generation++
+    if (state.value === "waiting") state.value = "preview"
+  })
+  Router.push(screen, transition)
+}
+
 function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlow) {
   const field = draftField("reasoning-input", "Твоё обоснование", session.reasoning,
     text => { session.reasoning = text })
@@ -240,6 +298,12 @@ function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlo
     intro("Своё рассуждение", "Почему ты выбрал эту позицию?"),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
     field.content,
+    ...(session.source.kind === "online" ? [action("Проверить аргумент с ИИ", "open-review", () => {
+      const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
+      if (answer !== null) openArgumentReview({
+        question: dilemma.question, position: positionText(dilemma, position), answer,
+      }, session.source, 4, counterargumentFor(dilemma, position))
+    })] : []),
     action("Дальше", "reasoning-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) {
         openOtherSide(dilemma, position, session)
@@ -663,7 +727,7 @@ function openClassicRecord(id: string, fromTimeline = false, previous?: ClassicA
     answerContent(entry, previous ? "Текущий ответ" : undefined),
     action("Ответить снова", "answer-again", () => {
       const repeat = repeatAttempt({ kind: "classic", item: experiment }, fromTimeline)
-      openClassicExperiment(experiment, repeat)
+      openClassicExperiment(experiment, { kind: "record", repeat })
     }, true)
   ).style({ gap: 16 })), transition)
 }
@@ -675,11 +739,11 @@ function infoCard(title: string, ...details: ReturnType<typeof UIText>[]) {
   ).style({ minWidth: 0, alignSelf: "stretch", gap: 6 })
 }
 
-function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAttempt) {
+function openClassicExperiment(experiment: ClassicExperiment, source: PassageSource = { kind: "collection" }) {
   let answer = ""
   let addition = ""
   const hasDraft = () => hasDraftText(answer) || hasDraftText(addition)
-  const source: PassageSource = repeat ? { kind: "record", repeat } : { kind: "collection" }
+  const repeat = source.kind === "record" ? source.repeat : undefined
 
   function openFollowUp() {
     const field = draftField("classic-addition", "Дополнение по желанию", addition, value => { addition = value })
@@ -738,6 +802,10 @@ function openClassicExperiment(experiment: ClassicExperiment, repeat?: RepeatAtt
     body(experiment.situation),
     body(experiment.question),
     field.content,
+    ...(source.kind === "online" ? [action("Проверить аргумент с ИИ", "open-review", () => {
+      const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
+      if (answer !== null) openArgumentReview({ question: experiment.question, answer }, source, 2, experiment.followUp)
+    })] : []),
     action("Дальше", "classic-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()
     }, true)
@@ -756,6 +824,27 @@ function openClassics() {
       "classic-" + experiment.id,
       () => openClassicExperiment(experiment)
     ))
+  ).style({ gap: 14 })), transition)
+}
+
+function openOnlineQuestions(kind: TimelineQuestion["kind"]) {
+  const source: PassageSource = { kind: "online" }
+  const items = kind === "dilemma"
+    ? dilemmas.map(dilemma => action(infoCard(dilemma.title, caption(categoryTitles[dilemma.category])),
+      "online-dilemma-" + dilemma.id, () => startDilemma(dilemma, source)))
+    : classicExperiments.map(experiment => action(infoCard(experiment.title, caption(experiment.description)),
+      "online-classic-" + experiment.id, () => openClassicExperiment(experiment, source)))
+  Router.push(page("online-questions", UIColumn(
+    heading(kind === "dilemma" ? "Дилеммы" : "Популярные дилеммы"),
+    ...items
+  ).style({ gap: 10 })), transition)
+}
+
+function openOnline() {
+  Router.push(page("online", UIColumn(
+    intro("Онлайн", "Выбери вопрос, чтобы получить обратную связь на свой аргумент."),
+    action("Дилеммы", "online-dilemmas", () => openOnlineQuestions("dilemma"), true),
+    action("Популярные дилеммы", "online-classics", () => openOnlineQuestions("classic")),
   ).style({ gap: 14 })), transition)
 }
 
@@ -795,6 +884,7 @@ Router.init(UIScreen(
     ).style({ gap: 8 }),
     UIColumn(
       homeRow("Офлайн", "Случайная дилемма, категории и популярные эксперименты", "open-offline", openOffline),
+      homeRow("Онлайн", "Получи обратную связь на свой аргумент", "open-online", openOnline),
       statisticsButton
     )
   ).style({ gap: 16 })).style({ flexGrow: 1, px: gutter + homeActionInset, pt: 12, pb: 16 })

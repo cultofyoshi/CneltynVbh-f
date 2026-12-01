@@ -13,6 +13,7 @@ import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import io.letary.lecodes.LecodesEngine
+import org.json.JSONObject
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -36,7 +37,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         engine.attach(activity)
         if (!isCreated) {
             val code = getApplication<Application>().assets.open("app.js").bufferedReader().use { it.readText() }
-            engine.run(code)
+            engine.run("globalThis.__paradoxReviewUrl = " + JSONObject.quote(BuildConfig.REVIEW_URL) + ";\n" + code)
             isCreated = true
         }
     }

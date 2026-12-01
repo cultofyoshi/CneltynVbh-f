@@ -16,6 +16,11 @@ val keystoreProps = Properties().apply {
 }
 fun signing(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 
+val reviewUrl = System.getenv("PARADOX_REVIEW_URL").orEmpty()
+require(reviewUrl.isEmpty() || reviewUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v1/argument-review"))) {
+    "PARADOX_REVIEW_URL must be an HTTPS URL ending in /v1/argument-review"
+}
+
 android {
     namespace = "com.cultofyoshi.paradox"
     compileSdk = 36
@@ -24,12 +29,15 @@ android {
         applicationId = "com.cultofyoshi.paradox"
         minSdk = 23
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
         // The LeCodes SDK ships arm64-v8a + armeabi-v7a natives. A transitive dependency adds a
         // lone x86_64 library, which would make the package claim an ABI the engine can't load on.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        buildConfigField("String", "REVIEW_URL", "\"$reviewUrl\"")
     }
+
+    buildFeatures { buildConfig = true }
 
     val storeFilePath = signing("storeFile", "LECODES_ANDROID_KEYSTORE_FILE")
     if (storeFilePath != null) {
@@ -42,6 +50,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            val debugReviewUrl = reviewUrl.ifEmpty { "http://127.0.0.1:8765/v1/argument-review" }
+            buildConfigField("String", "REVIEW_URL", "\"$debugReviewUrl\"")
+        }
         release {
             // R8 (shrink + optimize + obfuscate). The SDK AAR carries the keep rules its JNI
             // bindings need; app-local rules go in proguard-rules.pro. app.json
