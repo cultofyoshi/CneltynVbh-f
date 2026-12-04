@@ -2,20 +2,33 @@ import assert from "node:assert/strict"
 import { once } from "node:events"
 import test from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
-import { createReviewServer, openAIReview } from "../server/argument-review.mjs"
-import { parseArgumentReview } from "../src/argumentReview.ts"
+import { createReviewServer, ollamaReview } from "../server/argument-review.mjs"
+import { parseQwenReply } from "../src/argumentReview.ts"
 
-const review = { strongPoint: "Указан критерий.", assumption: "Критерий устойчив.", counterQuestion: "Когда он перестаёт работать?" }
-const input = { question: "Что остаётся тем же?", answer: "  Форма.\nИ связи.  " }
+const review = { thought: "Ты выбираешь форму.", counterQuestion: "Когда этот критерий перестаёт работать?" }
+const input = { question: "Что остаётся тем же?", messages: [{ role: "user", text: "  Форма.\nИ связи.  " }] }
+const withReply = text => ({ ...input, messages: [...input.messages,
+  { role: "assistant", text: review.thought + "\n\n" + review.counterQuestion }, { role: "user", text }] })
 
 async function serve(t, implementation, options) {
   const server = createReviewServer(implementation, options).listen(0, "127.0.0.1")
   await once(server, "listening")
   t.after(() => server.close())
-  const url = `http://127.0.0.1:${server.address().port}/v1/argument-review`
-  return (payload = input) => fetch(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-  })
+  const url = `http://127.0.0.1:${server.address().port}/v2/argument-review`
+  return async (payload = input) => {
+    let response = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    })
+    if (response.status !== 202) return response
+    const { id } = await response.json()
+    assert.match(id, /^[a-f0-9-]{36}$/)
+    do {
+      await delay(15)
+      response = await fetch(url + "/" + id)
+      if (response.status === 202) await response.body.cancel()
+    } while (response.status === 202)
+    return response
+  }
 }
 
 test("review server preserves only the consented fields and applies the per-IP limit", async t => {
@@ -27,9 +40,10 @@ test("review server preserves only the consented fields and applies the per-IP l
     return review
   }, { now: () => time })
   assert.equal((await post({ ...input, history: [] })).status, 400)
-  assert.equal((await post({ ...input, answer: "  " })).status, 400)
-  assert.equal((await post({ ...input, answer: "x".repeat(33_000) })).status, 413)
-  for (let i = 0; i < 5; i++) {
+  assert.equal((await post({ ...input, messages: [{ role: "user", text: "  " }] })).status, 400)
+  assert.equal((await post({ ...input, messages: [{ role: "system", text: "text" }] })).status, 400)
+  assert.equal((await post({ ...input, messages: [{ role: "user", text: "x".repeat(70_000) }] })).status, 413)
+  for (let i = 0; i < 12; i++) {
     const response = await post({ ...input, position: "А" })
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), review)
@@ -37,33 +51,34 @@ test("review server preserves only the consented fields and applies the per-IP l
   assert.equal((await post({ ...input, position: "А" })).status, 429)
   time += 60_000
   assert.equal((await post({ ...input, position: "А" })).status, 200)
-  assert.equal(count, 6)
+  assert.equal(count, 13)
 })
 
 test("review server handles failed, malformed, and timed-out model calls", async t => {
   const post = await serve(t, (payload, signal) => {
-    if (payload.answer === "invalid") return { strongPoint: "Есть ответ", raw: "лишнее поле" }
-    if (payload.answer === "slow") return delay(1_000, review, { signal })
+    const text = payload.messages.at(-1).text
+    if (text === "invalid") return { thought: "Есть ответ", raw: "лишнее поле" }
+    if (text === "slow") return delay(1_000, review, { signal })
     throw new Error("model failed")
   }, { timeoutMs: 40 })
   assert.equal((await post()).status, 502)
-  assert.equal((await post({ ...input, answer: "invalid" })).status, 502)
-  assert.equal((await post({ ...input, answer: "slow" })).status, 504)
-  assert.equal(parseArgumentReview({ ...review, assumption: " ".repeat(20) }), null)
-  assert.equal(parseArgumentReview({ ...review, assumption: "x".repeat(421) }), null)
+  assert.equal((await post(withReply("invalid"))).status, 502)
+  assert.equal((await post(withReply("slow"))).status, 504)
+  assert.equal(parseQwenReply({ ...review, thought: " ".repeat(20) }), null)
+  assert.equal(parseQwenReply({ ...review, counterQuestion: "Один? Или другой?" }), null)
 })
 
-test("OpenAI adapter uses structured outputs with storage disabled", async () => {
-  const call = openAIReview({ apiKey: "test-placeholder", model: "test-model", transport: async (url, options) => {
-    assert.equal(url, "https://api.openai.com/v1/responses")
+test("Ollama receives the original context and every user and Qwen message in order", async () => {
+  const conversation = { ...withReply("Уточняю: важны связи."), position: "А" }
+  const call = ollamaReview({ model: "test-model", transport: async (url, options) => {
+    assert.equal(url.href, "http://127.0.0.1:11434/api/chat")
     const body = JSON.parse(options.body)
-    assert.equal(body.store, false)
-    assert.equal(body.text.format.strict, true)
-    assert.deepEqual(body.text.format.schema.required, ["strongPoint", "assumption", "counterQuestion"])
-    assert.deepEqual(JSON.parse(body.input), input)
-    return Response.json({ status: "completed", output: [{ type: "message", content: [
-      { type: "output_text", text: JSON.stringify(review) },
-    ] }] })
+    assert.equal(body.stream, false)
+    assert.deepEqual(body.format.required, ["thought", "counterQuestion"])
+    assert.deepEqual(JSON.parse(body.messages[1].content),
+      { question: input.question, position: "А", argument: input.messages[0].text })
+    assert.deepEqual(body.messages.slice(2), conversation.messages.slice(1).map(({ role, text }) => ({ role, content: text })))
+    return Response.json({ done: true, message: { content: JSON.stringify(review) } })
   } })
-  assert.deepEqual(await call(input), review)
+  assert.deepEqual(await call(conversation), review)
 })

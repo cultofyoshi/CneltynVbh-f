@@ -8,7 +8,7 @@ import { createClassicAnswer, type ClassicAnswer } from "./src/classicMemory"
 import { categoryDescriptions, categoryTitles, dilemmas, type Category, type Dilemma } from "./src/dilemmas"
 import { counterargumentFor, createCategoryDilemmaPicker, pickDifferentDilemma, type Position } from "./src/passage"
 import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, type ReflectionSession, type FinalDecision, type OtherSideAnswer } from "./src/reflection"
-import { maxReviewAnswer, requestArgumentReview, type ReviewInput, type ReviewResult } from "./src/argumentReview"
+import { maxDialogueAnswer, maxDialogueReplies, maxReviewAnswer, requestArgumentReview, type DialogueMessage, type ReviewInput, type ReviewResult } from "./src/argumentReview"
 
 const categories = Object.keys(categoryTitles) as Category[]
 const pageColor = "#1b151e"
@@ -221,6 +221,12 @@ function draftField(name: string, placeholder: string, value: string, update: (t
       .style({ gap: 4 }),
     leave,
     restore,
+    clearIfUnchanged(sent: string) {
+      if (storedValue !== sent) return
+      storedValue = ""
+      input.value = ""
+      update("")
+    },
     read(prompt: string, maxLength?: number) {
       const text = input.value
       if (!hasDraftText(text)) {
@@ -239,54 +245,101 @@ function draftField(name: string, placeholder: string, value: string, update: (t
 
 type PassageFlow = ReflectionSession & { source: PassageSource }
 
-function openArgumentReview(input: ReviewInput, source: PassageSource, depth: number, fallback: string) {
-  const state = signal<ReviewResult | "preview" | "waiting">("preview")
+function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: string, source: PassageSource, depth: number) {
+  const first: DialogueMessage = { role: "user", text: argument }
+  const transcript = signal<DialogueMessage[]>([])
+  const consent = signal(false)
+  const waiting = signal(false)
+  const failure = signal<Exclude<ReviewResult["kind"], "success"> | "interrupted" | null>(null)
+  const showEarlier = signal(false)
+  const field = draftField("dialogue-input", "Твой ответ", "", () => {})
   let generation = 0
 
-  async function submit() {
-    if (state.value === "waiting" || (typeof state.value !== "string" && state.value.kind === "success")) return
+  async function submit(next: DialogueMessage[]) {
+    if (waiting.value) return
     const current = ++generation
-    state.value = "waiting"
-    const result = await requestArgumentReview(input)
-    if (generation === current) state.value = result
+    failure.value = null
+    waiting.value = true
+    const result = await requestArgumentReview({ ...context, messages: next }, () => generation !== current)
+    if (generation !== current) return
+    if (result.kind === "success") {
+      const { thought, counterQuestion } = result.reply
+      transcript.value = [...next, { role: "assistant", text: thought + "\n\n" + counterQuestion }]
+      if (next.length > 1) field.clearIfUnchanged(next[next.length - 1].text)
+    } else {
+      failure.value = result.kind
+    }
+    waiting.value = false
+  }
+
+  function sendFirst() {
+    consent.value = true
+    void submit([first])
+  }
+
+  function sendReply() {
+    if (waiting.value || transcript.value.length >= maxDialogueReplies * 2) return
+    const answer = field.read("Напиши ответ на вопрос Qwen.", maxDialogueAnswer)
+    if (answer !== null) void submit([...transcript.value, { role: "user", text: answer }])
   }
 
   const errors = {
-    network: "Не удалось подключиться. Проверь интернет или продолжи рассуждение.",
+    network: "Связь прервалась. Можно повторить запрос или завершить обсуждение.",
     limited: "Слишком много запросов. Попробуй немного позже.",
-    service: "Сервис разбора пока недоступен. Попробуй позже.",
-    unconfigured: "Сервис разбора пока недоступен в этой сборке.",
-    timeout: "Ответ задержался. Попробуй ещё раз или продолжи рассуждение.",
+    service: "Qwen пока недоступна. Попробуй ещё раз позже.",
+    unconfigured: "Сервис Qwen недоступен в этой сборке.",
+    timeout: "Qwen не успела ответить. Можно повторить запрос или завершить обсуждение.",
+    interrupted: "Запрос прерван. Можно отправить его снова.",
+  }
+
+  function bubble(message: DialogueMessage, index: number) {
+    return textBlock(message.role === "user" ? "Ты" : "Qwen", message.text, "dialogue-message-" + index)
+      .style({ p: 14, bgColor: message.role === "assistant" ? surfaceColor : pageColor, borderRadius: surfaceRadius })
   }
 
   const screen = passagePage("argument-review", UIColumn(
-    heading("Разбор аргумента"),
+    heading("Обсуждение с Qwen"),
     UIColumn(() => {
-      const current = state.value
-      if (current === "waiting") return [body("Разбираем аргумент…").named("review-waiting")]
-      if (current === "preview") return [
-        caption("Будут отправлены только данные ниже. История и другие ответы останутся на устройстве."),
-        textBlock("Вопрос", input.question, "review-question"),
-        ...(input.position ? [textBlock("Твоя позиция", input.position, "review-position")] : []),
-        textBlock("Твой ответ", input.answer, "review-answer"),
-        action("Отправить на разбор", "send-review", submit, true),
+      if (!consent.value) return [
+        caption("Сервер получит данные ниже и последующие реплики этого обсуждения. История и другие ответы останутся на устройстве."),
+        textBlock("Вопрос", context.question, "review-question"),
+        ...(context.position ? [textBlock("Твоя позиция", context.position, "review-position")] : []),
+        textBlock("Твой аргумент", argument, "review-answer"),
+        action("Начать обсуждение", "send-review", sendFirst, true),
       ]
-      if (current.kind === "success") return [
-        textBlock("Сильный довод", current.review.strongPoint, "review-strong-point"),
-        textBlock("Допущение", current.review.assumption, "review-assumption"),
-        textBlock("Контрвопрос", current.review.counterQuestion, "review-counter-question"),
-      ]
+      const messages = transcript.value
+      const earlier = Math.max(0, messages.length - 2)
       return [
-        validationText(errors[current.kind]).named("review-error"),
-        textBlock("Вопрос для продолжения", fallback),
-        ...(current.kind === "unconfigured" ? [] : [action("Повторить запрос", "retry-review", submit)]),
+        ...(earlier ? [action(showEarlier.value ? "Свернуть предыдущие реплики" : "Предыдущие реплики",
+          "dialogue-toggle-history", () => { showEarlier.value = !showEarlier.value })] : []),
+        ...(messages.length ? messages.flatMap((message, index) =>
+          index >= earlier || showEarlier.value ? [bubble(message, index)] : []) : [bubble(first, 0)]),
       ]
-    }).style({ gap: 14 }),
-    action("Продолжить рассуждение", "continue-reasoning", popScreen),
-  ).style({ gap: 16 }), source, depth, { hasDraft: () => true })
+    }).style({ gap: 10 }),
+    UIColumn(() => transcript.value.length && transcript.value.length < maxDialogueReplies * 2
+      ? [field.content] : []),
+    UIColumn(() => {
+      if (!consent.value) return []
+      if (waiting.value) return [body("Qwen отвечает…").named("review-waiting")]
+      const error = failure.value
+      const available = !error || error !== "unconfigured"
+      return [
+        ...(error ? [validationText(errors[error]).named("review-error")] : []),
+        ...(transcript.value.length >= maxDialogueReplies * 2
+          ? [caption("Достигнут предел обсуждения. Вернись к своему аргументу.")]
+          : available ? (error
+            ? [action("Повторить запрос", "retry-review", transcript.value.length ? sendReply : sendFirst, true)]
+            : [action("Отправить", "dialogue-send", sendReply, true)]) : []),
+      ]
+    }).style({ gap: 10 }),
+    action("Завершить обсуждение", "continue-reasoning", popScreen),
+  ).style({ gap: 12 }), source, depth, { hasDraft: () => true }).onOpen(field.restore)
   screen.onClose(() => {
     generation++
-    if (state.value === "waiting") state.value = "preview"
+    if (waiting.value) {
+      waiting.value = false
+      failure.value = "interrupted"
+    }
   })
   Router.push(screen, transition)
 }
@@ -301,8 +354,8 @@ function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlo
     ...(session.source.kind === "online" ? [action("Проверить аргумент с ИИ", "open-review", () => {
       const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
       if (answer !== null) openArgumentReview({
-        question: dilemma.question, position: positionText(dilemma, position), answer,
-      }, session.source, 4, counterargumentFor(dilemma, position))
+        question: dilemma.question, position: positionText(dilemma, position),
+      }, answer, session.source, 4)
     })] : []),
     action("Дальше", "reasoning-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) {
@@ -804,7 +857,7 @@ function openClassicExperiment(experiment: ClassicExperiment, source: PassageSou
     field.content,
     ...(source.kind === "online" ? [action("Проверить аргумент с ИИ", "open-review", () => {
       const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
-      if (answer !== null) openArgumentReview({ question: experiment.question, answer }, source, 2, experiment.followUp)
+      if (answer !== null) openArgumentReview({ question: experiment.question }, answer, source, 2)
     })] : []),
     action("Дальше", "classic-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()

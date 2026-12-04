@@ -17,8 +17,8 @@ val keystoreProps = Properties().apply {
 fun signing(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 
 val reviewUrl = System.getenv("PARADOX_REVIEW_URL").orEmpty()
-require(reviewUrl.isEmpty() || reviewUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v1/argument-review"))) {
-    "PARADOX_REVIEW_URL must be an HTTPS URL ending in /v1/argument-review"
+require(reviewUrl.isEmpty() || reviewUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v2/argument-review"))) {
+    "PARADOX_REVIEW_URL must be an HTTPS URL ending in /v2/argument-review"
 }
 
 android {
@@ -29,8 +29,8 @@ android {
         applicationId = "com.cultofyoshi.paradox"
         minSdk = 23
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
         // The LeCodes SDK ships arm64-v8a + armeabi-v7a natives. A transitive dependency adds a
         // lone x86_64 library, which would make the package claim an ABI the engine can't load on.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -51,7 +51,7 @@ android {
 
     buildTypes {
         debug {
-            val debugReviewUrl = reviewUrl.ifEmpty { "http://127.0.0.1:8765/v1/argument-review" }
+            val debugReviewUrl = reviewUrl.ifEmpty { "http://127.0.0.1:8766/v2/argument-review" }
             buildConfigField("String", "REVIEW_URL", "\"$debugReviewUrl\"")
         }
         release {

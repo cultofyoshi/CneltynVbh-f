@@ -6,8 +6,14 @@ import { resolve } from "node:path"
 const [, , bundlePath, runtime] = process.argv
 const bundle = await readFile(bundlePath, "utf8")
 const { createSession } = await import(pathToFileURL(resolve(runtime)))
-const result = { strongPoint: "Сильный довод теста.", assumption: "Допущение теста.", counterQuestion: "Почему?" }
+const firstReply = { thought: "Ты считаешь форму важной.", counterQuestion: "Что изменится при замене формы?" }
+const secondReply = { thought: "Теперь важна команда.", counterQuestion: "А если поменяется только капитан?" }
+const thirdReply = { thought: "Ты уточнил, что говоришь о капитане.", counterQuestion: "Что сохранится при его замене?" }
 const answer = "  Сохранение формы.\nИ функции.  "
+const crew = "  Теперь я считаю главным команду.  "
+const captain = "Я имею в виду именно капитана."
+const qwen = reply => ({ role: "assistant", text: reply.thought + "\n\n" + reply.counterQuestion })
+const user = text => ({ role: "user", text })
 const profiles = [
   { width: 320, height: 480, safeArea: [24, 0, 48, 0], safeAreaBars: ["top", "bottom"] },
   { width: 390, height: 844, safeArea: [59, 0, 34, 0] },
@@ -15,12 +21,19 @@ const profiles = [
 
 for (const profile of profiles) {
   const requests = []
+  const jobId = "9a178880-5e91-438b-abcd-92d908f54396"
+  let polls = 0
   globalThis.__paradoxReviewTest = (url, options) => new Promise((resolve, reject) => {
-    assert.equal(url, "https://example.test/v1/argument-review")
+    if (url === "https://example.test/v2/argument-review/" + jobId) {
+      polls++
+      resolve(polls === 1 ? { status: 202 } : { status: 200, json: () => firstReply })
+      return
+    }
+    assert.equal(url, "https://example.test/v2/argument-review")
     requests.push({ data: JSON.parse(options.body), resolve, reject })
   })
   const session = await createSession(
-    'globalThis.__paradoxReviewUrl = "https://example.test/v1/argument-review";\n' +
+    'globalThis.__paradoxReviewUrl = "https://example.test/v2/argument-review";\n' +
     'Object.assign(_creatorFetch, { fetch: (url, opts, ok, fail) => ' +
       'globalThis.__paradoxReviewTest(url, opts).then(result => ok({ id: result.json?.() }, result.status), fail), ' +
       'toJson: value => value });\n' + bundle, profile,
@@ -50,20 +63,46 @@ for (const profile of profiles) {
     const question = session.find("review-question").text
     const position = session.find("review-position").text
     await tap("send-review")
-    assert.deepEqual(requests[0].data, { question, position, answer })
+    assert.deepEqual(requests[0].data, { question, position, messages: [user(answer)] })
     assert.ok(session.find("review-waiting"))
     assert.equal(session.find("send-review"), null)
     await tap("passage-back", "draft-exit-confirmation")
     await tap("stay-with-draft", "argument-review")
-    requests[0].resolve({ status: 200, json: () => result })
+    requests[0].resolve({ status: 200, json: () => firstReply })
     await session.scroll(0)
-    assert.equal(session.find("review-strong-point"), null)
-    await tap("send-review")
-    requests[1].resolve({ status: 200, json: () => result })
+    assert.equal(session.find("dialogue-message-1"), null)
+    await tap("retry-review")
+    requests[1].resolve({ status: 202, json: () => ({ id: jobId }) })
+    await session.wait(1750)
+    assert.equal(polls, 2)
+    assert.equal(session.find("dialogue-message-1").text, qwen(firstReply).text)
+    await session.type("dialogue-input", crew)
+    await tap("dialogue-send")
+    const secondInput = { question, position, messages: [user(answer), qwen(firstReply), user(crew)] }
+    assert.deepEqual(requests[2].data, secondInput)
+    requests[2].reject(new Error("offline"))
     await session.scroll(0)
-    for (const id of ["strong-point", "assumption", "counter-question"]) assert.ok(session.find("review-" + id))
+    assert.match(session.find("review-error").text, /Связь/)
+    assert.equal(session.value("dialogue-input"), crew)
+    assert.equal(session.find("dialogue-message-1").text, qwen(firstReply).text)
+    await tap("retry-review")
+    assert.deepEqual(requests[3].data, secondInput)
+    requests[3].resolve({ status: 200, json: () => secondReply })
+    await session.scroll(0)
+    assert.equal(session.find("dialogue-message-3").text, qwen(secondReply).text)
+    assert.equal(session.value("dialogue-input"), "")
+    await session.type("dialogue-input", captain)
+    await tap("dialogue-send")
+    assert.deepEqual(requests[4].data.messages, [...secondInput.messages, qwen(secondReply), user(captain)])
+    requests[4].resolve({ status: 200, json: () => thirdReply })
+    await session.scroll(0)
+    assert.equal(session.find("dialogue-message-5").text, qwen(thirdReply).text)
+    await tap("dialogue-toggle-history")
+    assert.equal(session.find("dialogue-message-0").text, answer)
     await tap("continue-reasoning", "reasoning")
     assert.equal(session.value("reasoning-input"), answer)
+    const ownFinal = "Мой собственный итог после обсуждения."
+    await session.type("reasoning-input", ownFinal)
     await tap("reasoning-next", "other-side")
     await tap("skip-other-side", "outcome")
     await tap("keep-position", "confirmation")
@@ -75,27 +114,28 @@ for (const profile of profiles) {
     await tap("open-review", "argument-review")
     assert.equal(session.find("review-position"), null)
     await tap("send-review")
-    assert.deepEqual(Object.keys(requests[2].data).sort(), ["answer", "question"])
-    requests[2].reject(new Error("offline"))
+    assert.deepEqual(Object.keys(requests[5].data).sort(), ["messages", "question"])
+    requests[5].resolve({ status: 502 })
     await session.scroll(0)
-    assert.match(session.find("review-error").text, /подключиться/)
-    await tap("retry-review")
-    requests[3].resolve({ status: 502 })
-    await session.scroll(0)
-    assert.match(session.find("review-error").text, /Сервис/)
+    assert.match(session.find("review-error").text, /недоступна/)
     await tap("retry-review")
     await tap("passage-back", "draft-exit-confirmation")
     await tap("discard-and-return-online", "online-questions")
-    requests[4].resolve({ status: 200, json: () => result })
+    requests[6].resolve({ status: 200, json: () => firstReply })
     await session.scroll(0)
     assert.equal(session.screenName(), "online-questions")
     await tap("online-classic-heap", "classic-experiment")
     assert.equal(session.value("classic-input"), "")
     await session.type("classic-input", answer)
     await tap("classic-next", "classic-follow-up")
-    assert.equal(requests.length, 5)
+    assert.equal(requests.length, 7)
     await tap("classic-save", "classic-confirmation")
     await tap("passage-back", "online-questions")
+    await tap("back-home", "home")
+    await tap("open-mirror", "mirror")
+    await tap("open-history", "history")
+    await tap("history-row-0", "history-record")
+    assert.equal(session.find("record-reasoning").text, ownFinal)
     console.log(`${profile.width}×${profile.height}: online review, fallback and navigation passed`)
   } finally {
     session.dispose()
