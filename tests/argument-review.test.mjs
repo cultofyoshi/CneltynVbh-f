@@ -15,9 +15,9 @@ async function serve(t, implementation, options) {
   await once(server, "listening")
   t.after(() => server.close())
   const url = `http://127.0.0.1:${server.address().port}/v2/argument-review`
-  return async (payload = input) => {
+  return async (payload = input, headers = {}) => {
     let response = await fetch(url, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(payload),
     })
     if (response.status !== 202) return response
     const { id } = await response.json()
@@ -104,4 +104,14 @@ test("protected API checks credentials, job ownership and dialogue provenance", 
   assert.equal((await fetch(url + "/" + id, { headers: headers(tokens[0]) })).status, 200)
   assert.equal((await post(withReply("Уточнение"), tokens[1])).status, 409)
   assert.equal((await post(withReply("Уточнение"), tokens[0])).status, 202)
+})
+test("text format accepts a statement and preserves it in the next turn", async t => {
+  const answer = { text: "The condition changes the cost of the promise." }
+  const headers = { "X-Paradox-Reply-Format": "text" }
+  const post = await serve(t, (_payload, _signal, plainText) => plainText ? answer : review)
+  assert.deepEqual(await (await post(input, headers)).json(), answer)
+  assert.deepEqual(await (await post(input)).json(), review)
+  const next = { ...input, messages: [...input.messages,
+    { role: "assistant", text: answer.text }, { role: "user", text: "Give an example." }] }
+  assert.deepEqual(await (await post(next, headers)).json(), answer)
 })

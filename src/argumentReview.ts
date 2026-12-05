@@ -11,6 +11,17 @@ export type QwenReply = {
   counterQuestion: string
 }
 
+export const dialogueReplyHeader = "X-Paradox-Reply-Format"
+export const dialogueReplyFormat = "text"
+export const maxDialogueReplyLength = 450
+
+export function parseDialogueReply(value: unknown): { text: string } | null {
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 1) return null
+  const { text } = value as Record<string, unknown>
+  if (typeof text !== "string" || !text.trim() || text.length > maxDialogueReplyLength) return null
+  return { text: text.trim() }
+}
+
 export const maxReviewAnswer = 3000
 export const maxDialogueAnswer = 1200
 export const maxDialogueReplies = 8
@@ -25,7 +36,7 @@ export function parseQwenReply(value: unknown): QwenReply | null {
 }
 
 export type ReviewResult =
-  | { kind: "success"; reply: QwenReply }
+  | { kind: "success"; reply: { text: string } }
   | { kind: "network" | "limited" | "service" | "unconfigured" | "timeout" }
 
 const endpoint = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
@@ -45,7 +56,7 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
     try {
       response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [dialogueReplyHeader]: dialogueReplyFormat },
         body: JSON.stringify(input),
       })
       if (response.status === 202) {
@@ -65,8 +76,13 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
     if (response.status === 504) return { kind: "timeout" }
     if (response.status !== 200) return { kind: "service" }
     try {
-      const reply = parseQwenReply(response.json())
-      return reply ? { kind: "success", reply } : { kind: "service" }
+      const data = response.json()
+      const reply = parseDialogueReply(data)
+      if (reply) return { kind: "success", reply }
+      const legacy = parseQwenReply(data)
+      return legacy
+        ? { kind: "success", reply: { text: legacy.thought + "\n\n" + legacy.counterQuestion } }
+        : { kind: "service" }
     } catch {
       return { kind: "service" }
     }

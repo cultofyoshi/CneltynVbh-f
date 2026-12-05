@@ -265,8 +265,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
     const result = await requestArgumentReview({ ...context, messages: next }, () => generation !== current)
     if (generation !== current) return
     if (result.kind === "success") {
-      const { thought, counterQuestion } = result.reply
-      transcript.value = [...next, { role: "assistant", text: thought + "\n\n" + counterQuestion }]
+      transcript.value = [...next, { role: "assistant", text: result.reply.text }]
       if (next.length > 1) field.clearIfUnchanged(next[next.length - 1].text)
     } else {
       failure.value = result.kind

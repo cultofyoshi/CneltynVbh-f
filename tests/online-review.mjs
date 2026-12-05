@@ -6,13 +6,13 @@ import { resolve } from "node:path"
 const [, , bundlePath, runtime] = process.argv
 const bundle = await readFile(bundlePath, "utf8")
 const { createSession } = await import(pathToFileURL(resolve(runtime)))
-const firstReply = { thought: "Ты считаешь форму важной.", counterQuestion: "Что изменится при замене формы?" }
+const firstReply = { text: "Ты считаешь форму важной. Второй корабль может выглядеть точно так же." }
 const secondReply = { thought: "Теперь важна команда.", counterQuestion: "А если поменяется только капитан?" }
-const thirdReply = { thought: "Ты уточнил, что говоришь о капитане.", counterQuestion: "Что сохранится при его замене?" }
+const thirdReply = { text: "Тогда всё зависит от капитана. Остальная команда может смениться." }
 const answer = "  Сохранение формы.\nИ функции.  "
 const crew = "  Теперь я считаю главным команду.  "
 const captain = "Я имею в виду именно капитана."
-const qwen = reply => ({ role: "assistant", text: reply.thought + "\n\n" + reply.counterQuestion })
+const qwen = reply => ({ role: "assistant", text: reply.text ?? reply.thought + "\n\n" + reply.counterQuestion })
 const user = text => ({ role: "user", text })
 const profiles = [
   { width: 320, height: 480, safeArea: [24, 0, 48, 0], safeAreaBars: ["top", "bottom"] },
