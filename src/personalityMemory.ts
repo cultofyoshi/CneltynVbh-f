@@ -1,5 +1,6 @@
 import { dilemmas, type Category } from "./dilemmas.ts"
 import type { Position } from "./passage.ts"
+import { parsePrincipleBoundary, promiseDilemmaId, type PrincipleBoundary } from "./principleBoundary.ts"
 import { createVersionedMemory, isObject, isText, isTimestamp, type MemoryStorage } from "./versionedMemory.ts"
 
 export type { MemoryStorage } from "./versionedMemory.ts"
@@ -17,6 +18,7 @@ export interface CompletedPassage {
   readonly otherSideArgument?: string
   readonly skippedOtherSide: boolean
   readonly finalPosition: Position
+  readonly principleBoundary?: PrincipleBoundary
 }
 
 function isPosition(value: unknown): value is Position {
@@ -32,11 +34,14 @@ function parsePassage(value: unknown): CompletedPassage | null {
     || !isPosition(initialPosition) || !isPosition(finalPosition) || !isText(reasoning)
     || typeof skippedOtherSide !== "boolean") return null
   if (skippedOtherSide ? otherSideArgument !== undefined : !isText(otherSideArgument)) return null
+  const principleBoundary = dilemma.id === promiseDilemmaId
+    ? parsePrincipleBoundary(value.principleBoundary) : undefined
 
   return {
     id, dilemmaId: dilemma.id, category: dilemma.category, completedAt, initialPosition, reasoning,
     skippedOtherSide, finalPosition,
     ...(typeof otherSideArgument === "string" ? { otherSideArgument } : {}),
+    ...(principleBoundary ? { principleBoundary } : {}),
   }
 }
 
@@ -51,6 +56,11 @@ export function createPersonalityMemory(storage: MemoryStorage) {
     get persistence() { return memory.persistence },
     getAll: memory.getAll,
     save: memory.save,
+    savePrincipleBoundary(id: string, value: PrincipleBoundary) {
+      const principleBoundary = parsePrincipleBoundary(value)
+      return memory.update(id, entry => entry.dilemmaId === promiseDilemmaId && principleBoundary
+        ? { ...entry, principleBoundary } : null)
+    },
     remove: memory.remove,
     clear: memory.clear,
     getByCategory: (category: Category) => memory.getAll().filter(entry => entry.category === category),

@@ -9,6 +9,9 @@ type Persistence = "accepted" | "session-only"
 type SaveResult =
   | { outcome: "added" | "duplicate"; persistence: Persistence }
   | { outcome: "invalid" }
+type UpdateResult =
+  | { outcome: "updated"; persistence: Persistence }
+  | { outcome: "invalid" }
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -92,6 +95,13 @@ export function createVersionedMemory<T extends { id: string }>(storage: MemoryS
       }
       entries = [...entries, validated]
       return { outcome: "added", persistence: persist() }
+    },
+    update(id: string, change: (entry: T) => T | null): UpdateResult {
+      const current = entries.find(entry => entry.id === id)
+      const updated = current ? parse(change({ ...current })) : null
+      if (!updated || updated.id !== id) return { outcome: "invalid" }
+      entries = entries.map(entry => entry.id === id ? updated : entry)
+      return { outcome: "updated", persistence: persist() }
     },
     remove(id: string) {
       const remaining = entries.filter(entry => entry.id !== id)

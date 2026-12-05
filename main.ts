@@ -1,6 +1,8 @@
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
+import { promiseChoiceLabel, promiseCosts, promiseDilemmaId, promiseSituation, samePromiseChoice,
+  type PrincipleBoundary, type PromiseChoice, type PromiseChoices } from "./src/principleBoundary"
 import { buildPersonalityProfile, mirrorObservations } from "./src/personalityProfile"
 import { newestPassages, reasoningPreview } from "./src/history"
 import { classicExperiments, type ClassicExperiment } from "./src/classicExperiments"
@@ -393,8 +395,100 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: PassageFlow
   Router.push(screen, transition)
 }
 
+function boundaryChoices(choices: PromiseChoices) {
+  return UIColumn(...promiseCosts.map((hours, index) =>
+    caption(hours + " ч в неделю — " + promiseChoiceLabel(choices[index])))).style({ gap: 5 })
+}
+
+function openPrincipleBoundary(passageId: string, onSave: (persistence: "accepted" | "session-only") => void) {
+  function showResult(choices: PromiseChoices) {
+    const unchanged = samePromiseChoice(choices)
+    const explain = signal(!unchanged)
+    const error = signal("")
+    const field = draftField("principle-explanation", "Твой вывод", "", () => { error.value = "" })
+    let saved = false
+
+    function showSaved(value: PrincipleBoundary, persistence: "accepted" | "session-only") {
+      Router.replace(page("principle-saved", UIColumn(
+        persistence === "accepted" ? heading("Твой вывод сохранён") :
+          intro("Вывод доступен в текущем сеансе", "Он может исчезнуть после закрытия приложения."),
+        ...(persistence === "session-only" ? [action("Повторить сохранение", "principle-retry", () => {
+          const result = personalityMemory.savePrincipleBoundary(passageId, value)
+          if (result.outcome === "updated" && result.persistence === "accepted") {
+            onSave(result.persistence)
+            showSaved(value, result.persistence)
+          }
+        })] : []),
+        action("Вернуться к ответу", "principle-return", popScreen, true),
+      ).style({ gap: 12 })), transition)
+    }
+
+    function save() {
+      if (saved) return
+      const explanation = field.read("Напиши хотя бы одну фразу о том, почему ты так решил.")
+      if (explanation === null) return
+      const value = { choices, explanation }
+      const result = personalityMemory.savePrincipleBoundary(passageId, value)
+      if (result.outcome === "invalid") {
+        error.value = "Не удалось связать вывод с твоим ответом."
+        return
+      }
+      saved = true
+      onSave(result.persistence)
+      showSaved(value, result.persistence)
+    }
+
+    Router.replace(page("principle-result", UIColumn(
+      heading("Где проходит твоя граница?"),
+      boundaryChoices(choices),
+      ...(unchanged ? [body("Во всех трёх версиях ты выбрал одно и то же.")] : []),
+      UIColumn(() => explain.value ? [
+        body(unchanged ? "Почему твой выбор остался таким же во всех трёх версиях?"
+          : "Между какими версиями изменился твой выбор? Что сделало разницу важной для тебя?"),
+        field.content,
+        UIColumn(() => error.value ? [validationText(error.value)] : []),
+        action("Сохранить вывод", "principle-save", save, true),
+      ] : [
+        action("Мой ответ не изменился", "principle-unchanged", () => { explain.value = true }, true),
+      ]).style({ gap: 12 }),
+      action("Пропустить", "principle-skip", popScreen),
+    ).style({ gap: 12 })), transition)
+  }
+
+  function showVersion(choices: readonly PromiseChoice[]) {
+    const index = choices.length
+    let advanced = false
+    function choose(choice: PromiseChoice) {
+      if (advanced) return
+      advanced = true
+      if (index === 2) showResult([choices[0], choices[1], choice])
+      else showVersion([...choices, choice])
+    }
+    Router.replace(page("principle-variant", UIColumn(
+      heading("Граница принципа"),
+      caption("Версия " + (index + 1) + " из 3"),
+      UIColumn(
+        body(promiseSituation),
+        body("Чтобы выполнить обещание, в течение года у тебя будет на " + promiseCosts[index]
+          + (index === 0 ? " часа" : " часов") + " меньше личного времени каждую неделю.").named("principle-cost"),
+      ).style({ p: 14, gap: 10, bgColor: surfaceColor, borderRadius: surfaceRadius }),
+      body("Сдержишь ли ты обещание в этой ситуации?"),
+      action(promiseChoiceLabel("keep"), "principle-keep", () => choose("keep")),
+      action(promiseChoiceLabel("decline"), "principle-decline", () => choose("decline")),
+      action("Пропустить", "principle-skip", popScreen),
+    ).style({ gap: 12 })), transition)
+  }
+
+  Router.push(page("principle-intro", UIColumn(
+    intro("Граница принципа", "Представь три версии той же истории. Реши, как поступишь в каждой."),
+    action("Посмотреть три версии", "principle-start", () => showVersion([]), true),
+    action("Пропустить", "principle-skip", popScreen),
+  ).style({ gap: 12 })), transition)
+}
+
 function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: CompletedPassage) {
   const result = signal(personalityMemory.save(completed))
+  const boundarySaved = signal(false)
   const repeat = session.source.kind === "record" ? session.source.repeat : undefined
 
   function editRejectedAnswer() {
@@ -432,6 +526,15 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
       }
       return [caption("Ответ сохранён.")]
     }).style({ gap: 12 }),
+    ...(dilemma.id === promiseDilemmaId ? [UIColumn(() => result.value.outcome === "invalid" || boundarySaved.value ? [] : [
+      action("Проверить свой принцип", "open-principle-boundary", () => {
+        openPrincipleBoundary(completed.id, persistence => {
+          const current = result.value
+          if (current.outcome !== "invalid") result.value = { ...current, persistence }
+          boundarySaved.value = true
+        })
+      }, true),
+    ])] : []),
     UIColumn(() => repeat && result.value.outcome !== "invalid" ? [compareAnswers(repeat, 5)] : [])
       .style({ gap: 12 })
   ).style({ gap: 16 }), session.source, 5, {
@@ -480,6 +583,12 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
     textBlock("Твоё рассуждение", entry.reasoning, "record-reasoning"),
     textBlock("Аргумент за другую сторону", entry.skippedOtherSide
       ? "Шаг пропущен" : entry.otherSideArgument ?? "", "record-argument"),
+    ...(entry.principleBoundary ? [UIColumn(
+      heading("Граница принципа").style({ fontSize: 22 }),
+      boundaryChoices(entry.principleBoundary.choices),
+      ...(samePromiseChoice(entry.principleBoundary.choices) ? [caption("Мой ответ не изменился")] : []),
+      textBlock("Твой вывод", entry.principleBoundary.explanation, "record-principle-boundary"),
+    ).style({ gap: 8 })] : []),
     UIColumn(() => confirming.value ? [
       body("Удалить это прохождение из истории?"),
       deleteAction("Подтвердить удаление", "confirm-delete", removeRecord),

@@ -90,6 +90,29 @@ test("incomplete and inconsistent records cannot enter memory", () => {
   assert.equal(disk.getItem(MEMORY_KEY), null)
 })
 
+test("principle conclusion extends one promise attempt and is removed with it", () => {
+  const disk = storage()
+  const old = passage("old", "02")
+  const repeated = passage("repeated", "02")
+  const unrelated = passage("unrelated", "01")
+  disk.setItem(MEMORY_KEY, JSON.stringify({ version: 1, entries: [old, repeated, unrelated] }))
+  const memory = createPersonalityMemory(disk)
+  const boundary = { choices: ["keep", "keep", "decline"], explanation: " Граница.\nОбъяснение. " }
+  assert.deepEqual(memory.getAll(), [old, repeated, unrelated])
+  assert.deepEqual(memory.savePrincipleBoundary("missing", boundary), { outcome: "invalid" })
+  assert.deepEqual(memory.savePrincipleBoundary("unrelated", boundary), { outcome: "invalid" })
+  assert.deepEqual(memory.savePrincipleBoundary("repeated", { ...boundary, explanation: " " }), { outcome: "invalid" })
+  disk.failWrite = true
+  assert.deepEqual(memory.savePrincipleBoundary("repeated", boundary), { outcome: "updated", persistence: "session-only" })
+  assert.deepEqual(createPersonalityMemory(disk).getAll(), [old, repeated, unrelated])
+  disk.failWrite = false
+  assert.deepEqual(memory.savePrincipleBoundary("repeated", boundary), { outcome: "updated", persistence: "accepted" })
+  const restored = createPersonalityMemory(disk)
+  assert.deepEqual(restored.getAll(), [old, { ...repeated, principleBoundary: boundary }, unrelated])
+  assert.equal(restored.remove("repeated").removed, true)
+  assert.deepEqual(createPersonalityMemory(disk).getAll(), [old, unrelated])
+})
+
 test("invalid JSON, schema, version or duplicates are not silently overwritten", () => {
   for (const raw of [
     "{broken", "[]", '{"version":2,"entries":[]}', '{"version":1,"entries":[{}]}',
