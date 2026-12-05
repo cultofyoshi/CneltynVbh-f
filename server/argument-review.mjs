@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import { maxDialogueAnswer, maxDialogueReplies, maxReviewAnswer, parseQwenReply } from "../src/argumentReview.ts"
 
 const route = "/v2/argument-review"
@@ -26,10 +26,10 @@ const replySchema = {
 async function readInput(request) {
   let bytes = 0
   const chunks = []
-  for await (const chunk of request) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length
-    // Drain excess input without accumulating it.
-    if (bytes <= requestLimit) chunks.push(chunk)
+    if (bytes > requestLimit) return { status: 413 }
+    chunks.push(chunk)
   }
   if (bytes > requestLimit) return { status: 413 }
   try {
@@ -50,7 +50,15 @@ async function readInput(request) {
   }
 }
 
-export function createReviewServer(review, { now = Date.now, timeoutMs = modelTimeout } = {}) {
+const isLoopback = ip => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
+const digest = value => createHash("sha256").update(value).digest()
+
+export function createReviewServer(review, { now = Date.now, timeoutMs = modelTimeout,
+  clientTokens = [], allowLocal = false } = {}) {
+  const tokens = clientTokens.map(token => digest(token))
+  const polling = new Map()
+  const transcriptProofs = new Map()
+  const transcriptKey = (owner, input) => digest(JSON.stringify([owner, input.question, input.position ?? null, input.messages])).toString("hex")
   let windowStart = now()
   let total = 0
   let running = 0
@@ -65,32 +73,57 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       response.end(JSON.stringify(body))
     }
 
-    if (request.method === "GET" && request.url.startsWith(route + "/")) {
-      const job = jobs.get(request.url.slice(route.length + 1))
-      return job ? reply(job.status, job.body) : reply(404)
+    const isPoll = request.method === "GET" && request.url.startsWith(route + "/")
+    const isPost = request.method === "POST" && request.url === route
+    if (!isPoll && !isPost) return reply(404)
+    const ip = request.socket.remoteAddress
+    const authorization = request.headers.authorization
+    let owner
+    if (typeof authorization === "string" && /^Bearer [A-Za-z0-9_-]{32,128}$/.test(authorization)) {
+      const provided = digest(authorization.slice(7))
+      if (tokens.some(token => timingSafeEqual(token, provided))) owner = provided.toString("hex")
+    } else if (!authorization && allowLocal && isLoopback(ip)) {
+      owner = ip
     }
-    if (request.url !== route || request.method !== "POST") return reply(404)
-    if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") return reply(415)
-    if (Number(request.headers["content-length"]) > requestLimit) return reply(413)
-    const data = await readInput(request).catch(() => null)
-    if (!data) return reply(400)
-    if (!data.input) return reply(data.status)
+    if (!owner) return reply(401)
 
     const time = now()
     if (time - windowStart >= windowMs) {
       windowStart = time
       total = 0
       counts.clear()
+      polling.clear()
     }
-    const ip = request.socket.remoteAddress
-    const count = counts.get(ip) ?? 0
+    if (isPoll) {
+      const count = polling.get(owner) ?? 0
+      if (count >= 180) return reply(429)
+      polling.set(owner, count + 1)
+      const job = jobs.get(request.url.slice(route.length + 1))
+      return job?.owner === owner ? reply(job.status, job.body) : reply(404)
+    }
+    const count = counts.get(owner) ?? 0
     if (count >= 12 || total >= 30 || running >= 5) return reply(429)
-    counts.set(ip, count + 1)
+    if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") return reply(415)
+    if (Number(request.headers["content-length"]) > requestLimit) return reply(413)
+    counts.set(owner, count + 1)
     total++
+    const data = await readInput(request).catch(() => null)
+    if (!data) return reply(400)
+    if (!data.input) return reply(data.status)
+    if (data.input.messages.length > 1) {
+      const previous = { ...data.input, messages: data.input.messages.slice(0, -1) }
+      if ((transcriptProofs.get(transcriptKey(owner, previous)) ?? -1) <= now()) return reply(409)
+    }
+    for (const [id, job] of jobs) {
+      if (job.owner === owner && job.status === 202 && job.inputKey === transcriptKey(owner, data.input)) {
+        return reply(202, { id })
+      }
+    }
+    if (running >= 5) return reply(429)
     running++
 
     const id = randomUUID()
-    const job = { status: 202, body: { id } }
+    const job = { owner, inputKey: transcriptKey(owner, data.input), status: 202, body: { id } }
     jobs.set(id, job)
     reply(job.status, job.body)
     async function run() {
@@ -100,6 +133,14 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
         if (result && !signal.aborted) {
           job.status = 200
           job.body = result
+          const next = { ...data.input, messages: [...data.input.messages, {
+            role: "assistant", text: result.thought + "\n\n" + result.counterQuestion,
+          }] }
+          const key = transcriptKey(owner, next)
+          const expiry = now() + 15 * windowMs
+          transcriptProofs.delete(key)
+          transcriptProofs.set(key, expiry)
+          if (transcriptProofs.size > 500) transcriptProofs.delete(transcriptProofs.keys().next().value)
           return
         }
         job.status = signal.aborted ? 504 : 502
@@ -138,7 +179,17 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "qwen
 }
 
 if (import.meta.main) {
-  const { OLLAMA_HOST, PARADOX_MODEL, PORT = "8766", HOST = "127.0.0.1" } = process.env
-  createReviewServer(ollamaReview({ baseUrl: OLLAMA_HOST, model: PARADOX_MODEL }))
-    .listen(Number(PORT), HOST, () => console.log("PARADOX Qwen server is listening."))
+  const { OLLAMA_HOST, PARADOX_MODEL, PORT = "8766", HOST = "127.0.0.1",
+    PARADOX_CLIENT_TOKENS = "", PARADOX_ALLOW_LOCAL = "" } = process.env
+  const clientTokens = PARADOX_CLIENT_TOKENS.split(",").filter(Boolean)
+  const allowLocal = PARADOX_ALLOW_LOCAL === "1"
+  if (clientTokens.some(token => !/^[A-Za-z0-9_-]{32,128}$/.test(token)) ||
+      (allowLocal && (!isLoopback(HOST) || clientTokens.length > 0)) ||
+      (!allowLocal && clientTokens.length === 0)) {
+    console.error("Set valid PARADOX_CLIENT_TOKENS, or use PARADOX_ALLOW_LOCAL=1 for loopback-only USB development.")
+    process.exitCode = 1
+  } else {
+    createReviewServer(ollamaReview({ baseUrl: OLLAMA_HOST, model: PARADOX_MODEL }), { clientTokens, allowLocal })
+      .listen(Number(PORT), HOST, () => console.log("PARADOX Qwen server is listening."))
+  }
 }

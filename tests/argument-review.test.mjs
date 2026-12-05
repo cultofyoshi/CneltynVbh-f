@@ -11,7 +11,7 @@ const withReply = text => ({ ...input, messages: [...input.messages,
   { role: "assistant", text: review.thought + "\n\n" + review.counterQuestion }, { role: "user", text }] })
 
 async function serve(t, implementation, options) {
-  const server = createReviewServer(implementation, options).listen(0, "127.0.0.1")
+  const server = createReviewServer(implementation, { allowLocal: true, ...options }).listen(0, "127.0.0.1")
   await once(server, "listening")
   t.after(() => server.close())
   const url = `http://127.0.0.1:${server.address().port}/v2/argument-review`
@@ -43,6 +43,7 @@ test("review server preserves only the consented fields and applies the per-IP l
   assert.equal((await post({ ...input, messages: [{ role: "user", text: "  " }] })).status, 400)
   assert.equal((await post({ ...input, messages: [{ role: "system", text: "text" }] })).status, 400)
   assert.equal((await post({ ...input, messages: [{ role: "user", text: "x".repeat(70_000) }] })).status, 413)
+  time += 60_000
   for (let i = 0; i < 12; i++) {
     const response = await post({ ...input, position: "А" })
     assert.equal(response.status, 200)
@@ -59,9 +60,11 @@ test("review server handles failed, malformed, and timed-out model calls", async
     const text = payload.messages.at(-1).text
     if (text === "invalid") return { thought: "Есть ответ", raw: "лишнее поле" }
     if (text === "slow") return delay(1_000, review, { signal })
-    throw new Error("model failed")
+    if (text === "fail") throw new Error("model failed")
+    return review
   }, { timeoutMs: 40 })
-  assert.equal((await post()).status, 502)
+  assert.equal((await post({ ...input, messages: [{ role: "user", text: "fail" }] })).status, 502)
+  assert.equal((await post()).status, 200)
   assert.equal((await post(withReply("invalid"))).status, 502)
   assert.equal((await post(withReply("slow"))).status, 504)
   assert.equal(parseQwenReply({ ...review, thought: " ".repeat(20) }), null)
@@ -81,4 +84,24 @@ test("Ollama receives the original context and every user and Qwen message in or
     return Response.json({ done: true, message: { content: JSON.stringify(review) } })
   } })
   assert.deepEqual(await call(conversation), review)
+})
+
+test("protected API checks credentials, job ownership and dialogue provenance", async t => {
+  const tokens = ["a".repeat(32), "b".repeat(32)]
+  const server = createReviewServer(() => review, { clientTokens: tokens }).listen(0, "127.0.0.1")
+  await once(server, "listening")
+  t.after(() => server.close())
+  const url = `http://127.0.0.1:${server.address().port}/v2/argument-review`
+  const headers = token => ({ ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" })
+  const post = (payload, token) => fetch(url, { method: "POST", headers: headers(token), body: JSON.stringify(payload) })
+  assert.equal((await post(input)).status, 401)
+  assert.equal((await post(input, "c".repeat(32))).status, 401)
+  const submitted = await post(input, tokens[0])
+  assert.equal(submitted.status, 202)
+  const { id } = await submitted.json()
+  assert.equal((await fetch(url + "/" + id, { headers: headers(tokens[1]) })).status, 404)
+  assert.equal((await fetch(url + "/" + id)).status, 401)
+  assert.equal((await fetch(url + "/" + id, { headers: headers(tokens[0]) })).status, 200)
+  assert.equal((await post(withReply("Уточнение"), tokens[1])).status, 409)
+  assert.equal((await post(withReply("Уточнение"), tokens[0])).status, 202)
 })

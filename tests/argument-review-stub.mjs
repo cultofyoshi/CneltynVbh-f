@@ -11,4 +11,4 @@ createReviewServer(async ({ messages }, signal) => {
   if (answer.includes("StubError")) throw new Error("test_failure")
   if (answer.includes("StubSlow")) await delay(7000, undefined, { signal })
   return example
-}).listen(8766, "127.0.0.1", () => console.log("PARADOX test stub listening on loopback."))
+}, { allowLocal: true }).listen(8766, "127.0.0.1", () => console.log("PARADOX test stub listening on loopback."))
