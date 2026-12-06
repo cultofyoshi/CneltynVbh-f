@@ -1047,6 +1047,8 @@ function homeDecoration(icon: ReturnType<typeof UIImage>, left: `${number}%`, to
     opacity: 0.20, transform: "rotate(" + tilt + "deg)" })
 }
 
+let tickerAnimation: ReturnType<typeof tickerTrack.animateTo> | undefined
+
 Router.init(UIScreen(
   UIScrollable(UIColumn(
     homeDecoration(UIImage(assetIcon("lucide:book-open", { color: "#77D6B8" })), "12%", "17%", 32, -15),
@@ -1078,7 +1080,20 @@ Router.init(UIScreen(
     homeDestination("Моя статистика", UIImage(assetIcon("lucide:chart-no-axes-column", { color: "#18584C" })), "open-mirror", openMirror),
   ).style({ gap: 7, width: "100%", maxWidth: 620, alignSelf: "center" }))
     .style({ flexShrink: 0, px: 13, py: 8, bgColor: surfaceColor, borderTopWidth: 1, borderTopColor: lineColor })
-).style({ bgColor: pageColor, pt: "safe-top", pb: "safe-bottom", pl: "safe-left", pr: "safe-right" }).named("home"))
+).style({ bgColor: pageColor, pt: "safe-top", pb: "safe-bottom", pl: "safe-left", pr: "safe-right" }).named("home")
+  .onOpen(startTicker)
+  .onClose(stopTicker))
 
-tickerTrack.animateTo({ transform: "translateX(-" + tickerItemWidth * railTitles.length + "px)",
-  duration: 60_000, easing: "linear", loop: true })
+function startTicker() {
+  stopTicker()
+  tickerTrack.style.transform = "translateX(0px)"
+  tickerAnimation = tickerTrack.animateTo({
+    transform: "translateX(-" + tickerItemWidth * railTitles.length + "px)",
+    duration: 60_000, easing: "linear", loop: true,
+  })
+}
+
+function stopTicker() {
+  tickerAnimation?.cancel()
+  tickerAnimation = undefined
+}
