@@ -52,13 +52,10 @@ for (const profile of profiles) {
     await session.tap("passage-back")
     assert.equal(session.screenName(), "home")
 
-    const featured = session.find("home-featured-title").text
-    await session.tap("home-featured")
-    assert.equal(session.screenName(), "dilemma")
-    assert.equal(session.find("dilemma-title").text, featured)
-    await session.tap("passage-back")
+    assert.ok(session.find("home-ticker"), "Home should expose a passive ticker")
+    assert.equal(session.find("home-ticker-question-0").text, dilemmas[0].title)
+    await session.tap("home-ticker-question-0")
     assert.equal(session.screenName(), "home")
-    assert.notEqual(session.find("home-featured-title").text, featured)
 
     console.log(`${profile.name}: офлайн-режим открывает случайные дилеммы; повторный запуск случайного выбора дал другой вопрос`)
   } finally {

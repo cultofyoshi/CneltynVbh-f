@@ -13,16 +13,16 @@ import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, 
 import { maxDialogueAnswer, maxDialogueReplies, maxReviewAnswer, requestArgumentReview, type DialogueMessage, type ReviewInput, type ReviewResult } from "./src/argumentReview"
 
 const categories = Object.keys(categoryTitles) as Category[]
-const pageColor = "#FAF5EE"
-const accentColor = "#8B3328"
-const accentPressed = "#69241C"
+const pageColor = "#F0F6F3"
+const accentColor = "#216456"
+const accentPressed = "#174A40"
 const surfaceColor = "#FFFFFF"
-const surfacePressed = "#F1E5D8"
-const primaryText = "#28232C"
-const mutedColor = "#62544E"
-const accentText = "#75382E"
-const lineColor = "#E3D7CA"
-const softAccent = "#F4E7DB"
+const surfacePressed = "#D9EBE4"
+const primaryText = "#203230"
+const mutedColor = "#4A645D"
+const accentText = "#18584C"
+const lineColor = "#CCDCD5"
+const softAccent = "#E1F0EA"
 const onAccent = "#FFFFFF"
 const gutter = 20
 const surfaceRadius = 16
@@ -97,8 +97,8 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
   const footer = options.footer ? [options.footer] : []
   if (options.showNavigation !== false) {
     const navigation = UIRow(
-      navigationButton("Назад", UIImage(assetIcon("lucide:arrow-left", { color: "#75382E" })), "passage-back", onBack),
-      navigationButton("На главную", UIImage(assetIcon("lucide:house", { color: "#75382E" })), "back-home", () => {
+      navigationButton("Назад", UIImage(assetIcon("lucide:arrow-left", { color: "#18584C" })), "passage-back", onBack),
+      navigationButton("На главную", UIImage(assetIcon("lucide:house", { color: "#18584C" })), "back-home", () => {
         options.beforeHome?.()
         if (options.hasDraft?.()) confirmDraftExit(
           "Выйти на главную", "discard-and-go-home", goHome)
@@ -149,7 +149,6 @@ function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
 }
 
 const sourceActions = {
-  home: { confirm: "Вернуться на главную", discard: "discard-and-return-home" },
   category: { confirm: "Вернуться к категориям", discard: "discard-and-return-to-categories" },
   random: { confirm: "Вернуться к случайной дилемме", discard: "discard-and-return-to-offline" },
   collection: { confirm: "Вернуться к подборке", discard: "discard-and-return-to-collection" },
@@ -159,7 +158,7 @@ const sourceActions = {
 
 type PassageSource =
   | { kind: "category" | "collection" | "online" }
-  | { kind: "random" | "home"; onReturn: () => void }
+  | { kind: "random"; onReturn: () => void }
   | { kind: "record"; repeat: RepeatAttempt }
 
 function passagePage(
@@ -168,7 +167,7 @@ function passagePage(
 ) {
   const destination = sourceActions[source.kind]
   function returnToSource(screens: number) {
-    if (source.kind === "random" || source.kind === "home") source.onReturn()
+    if (source.kind === "random") source.onReturn()
     Router.pop(-screens, transition)
   }
   function leave() {
@@ -845,7 +844,7 @@ function openOffline() {
       // Rebuild the card to remeasure its title on native Android when it changes.
       const current = dilemma.value
       return [action(UIColumn(heading("Случайная дилемма").style({ color: onAccent, fontSize: 21 }),
-        caption(current.title).style({ color: "#FBE4D8" }).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
+        caption(current.title).style({ color: "#D9F0E7" }).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
       () => startDilemma(current, { kind: "random", onReturn: () => {
         dilemma.value = nextRandomDilemma()
       } }), true)]
@@ -1018,47 +1017,47 @@ function openOnline() {
   ).style({ gap: 14 })), transition)
 }
 
-const featuredDilemma = signal(dilemmas[0])
+const homeInk = "#162C2D"
+const railTitles = dilemmas.slice(0, 7).map(dilemma => dilemma.title)
+const tickerItemWidth = 350
 
-function homeDestination(label: string, icon: ReturnType<typeof UIImage>, name: string, open: () => void) {
+function homeDestination(label: string, icon: ReturnType<typeof UIImage>, name: string, open: () => void, primary = false) {
   return UIButton(UIColumn(
-    icon.style({ width: 20, height: 20 }),
-    wrappedText(label).style({ color: primaryText, fontSize: 13, fontWeight: 700, textAlign: "center" })
+    icon.style({ width: 23, height: 23 }),
+    wrappedText(label).style({ color: primary ? onAccent : accentText, fontSize: 13,
+      fontWeight: 700, textAlign: "center" })
   ).style({ gap: 5, alignItems: "center", width: "100%" })).named(name)
-    .style({ width: 0, flexGrow: 1, minWidth: 0, minHeight: 58, px: 3, py: 7, justifyContent: "center",
-      borderRadius: 8, $pressed: { bgColor: surfacePressed } }).onClick(open)
+    .style({ width: 0, flexGrow: 1, minWidth: 0, minHeight: 65, px: 4, py: 9, justifyContent: "center",
+      borderRadius: 12, bgColor: primary ? accentColor : softAccent,
+      $pressed: { bgColor: primary ? accentPressed : surfacePressed } }).onClick(open)
 }
+
+const tickerTrack = UIRow(...[...railTitles, ...railTitles].map((title, index) =>
+  UIRow(
+    UIColumn().style({ width: 5, height: 5, borderRadius: 3, bgColor: "#77D6B8", flexShrink: 0 }),
+    UIText(title).style({ color: "#DEF5EF", fontSize: 18, fontWeight: 600, lineClamp: 1 })
+      .named("home-ticker-question-" + index)
+  ).style({ width: tickerItemWidth, flexShrink: 0, pl: 12, gap: 13, alignItems: "center" })
+)).style({ width: tickerItemWidth * railTitles.length * 2, flexShrink: 0 }).named("home-ticker-track")
 
 Router.init(UIScreen(
   UIScrollable(UIColumn(
-    featuredQuestion(),
-  ).style({ width: "100%", maxWidth: 620, alignSelf: "center", flexGrow: 1, justifyContent: "center" }))
-    .style({ flexGrow: 1, flexShrink: 1, minHeight: 0, bgColor: "#28232C" }).named("page-scroll"),
+    UIColumn(
+      heading("PARADOX").style({ color: "#DDF9EF", fontSize: 40, lineHeight: 46, letterSpacing: 1 }),
+      heading("Проверь, почему ты так думаешь").style({ color: "#FFFFFF", fontSize: 27, lineHeight: 33 }),
+      caption("Философские дилеммы и практика аргументации.").style({ color: "#AFCDC6" })
+    ).style({ width: "100%", maxWidth: 620, px: 24, gap: 10, alignSelf: "center" }),
+    UIColumn(tickerTrack).style({ width: "100%", overflow: "hidden", borderTopWidth: 1, borderBottomWidth: 1,
+      borderTopColor: "#3D615A", borderBottomColor: "#3D615A", py: 14 }).named("home-ticker"),
+  ).style({ width: "100%", flexGrow: 1, justifyContent: "center", gap: 26, pt: 20, pb: 22 }))
+    .style({ flexGrow: 1, flexShrink: 1, minHeight: 0, bgColor: homeInk }).named("page-scroll"),
   UIColumn(UIRow(
-    homeDestination("Офлайн", UIImage(assetIcon("lucide:book-open", { color: "#542C26" })), "open-offline", openOffline),
-    homeDestination("Онлайн", UIImage(assetIcon("lucide:messages-square", { color: "#542C26" })), "open-online", openOnline),
-    homeDestination("Моя статистика", UIImage(assetIcon("lucide:chart-no-axes-column", { color: "#542C26" })), "open-mirror", openMirror),
-  ).style({ gap: 4, width: "100%", maxWidth: 620, alignSelf: "center" }))
-    .style({ flexShrink: 0, px: 12, py: 5, bgColor: surfaceColor, borderTopWidth: 1, borderTopColor: lineColor })
+    homeDestination("Офлайн", UIImage(assetIcon("lucide:book-open", { color: "#FFFFFF" })), "open-offline", openOffline, true),
+    homeDestination("Онлайн", UIImage(assetIcon("lucide:messages-square", { color: "#18584C" })), "open-online", openOnline),
+    homeDestination("Моя статистика", UIImage(assetIcon("lucide:chart-no-axes-column", { color: "#18584C" })), "open-mirror", openMirror),
+  ).style({ gap: 7, width: "100%", maxWidth: 620, alignSelf: "center" }))
+    .style({ flexShrink: 0, px: 13, py: 8, bgColor: surfaceColor, borderTopWidth: 1, borderTopColor: lineColor })
 ).style({ bgColor: pageColor, pt: "safe-top", pb: "safe-bottom", pl: "safe-left", pr: "safe-right" }).named("home"))
 
-function featuredQuestion() {
-  return UIColumn(() => {
-    const current = featuredDilemma.value
-    return [
-      UIColumn(
-        caption("PARADOX").style({ color: "#F5C4AE", fontSize: 13, letterSpacing: 2, fontWeight: 700 }),
-        caption("Проверь, почему ты так думаешь").style({ color: "#E2DAD1" })
-      ).style({ gap: 4 }),
-      UIColumn(
-        caption(categoryTitles[current.category]).style({ color: "#F5C4AE", fontWeight: 700 }),
-        heading(current.title).named("home-featured-title").style({ color: "#FFF7EE", fontSize: 35, lineHeight: 39 }),
-        action("Рассмотреть вопрос", "home-featured", () => startDilemma(current, {
-        kind: "home",
-        onReturn: () => { featuredDilemma.value = pickDifferentDilemma(Math.random(), current.id) },
-      })).style({ alignSelf: "flex-start", bgColor: "#FFF7EE", borderBottomWidth: 0, borderRadius: 8, minHeight: 49, mt: 10 }),
-      ).style({ gap: 9, flexGrow: 1, justifyContent: "center" }),
-    ]
-  }).style({ bgColor: "#28232C", flexGrow: 1, width: "100%",
-    px: 24, pt: 24, pb: 22, gap: 20 })
-}
+tickerTrack.animateTo({ transform: "translateX(-" + tickerItemWidth * railTitles.length + "px)",
+  duration: 60_000, easing: "linear", loop: true })

@@ -552,7 +552,7 @@ async function verifyExpandedCatalogs(session) {
   }
   await stats(0, 0)
   const viewport = requiredNode(session, "page-scroll").rect
-  for (const target of ["PARADOX", "Проверь, почему ты так думаешь", "home-featured"]) {
+  for (const target of ["PARADOX", "Проверь, почему ты так думаешь", "home-ticker"]) {
     const { y, height } = requiredNode(session, target).rect
     assert.ok(y >= viewport.y && y + height <= viewport.y + viewport.height, target + " requires scrolling")
   }
