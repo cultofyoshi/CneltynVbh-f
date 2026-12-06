@@ -6,11 +6,15 @@ PARADOX — русскоязычное Android-приложение с фило�
 
 **Android 1.0.10** · [Скачать APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.10-debug/paradox-1.0.10-11-debug.apk) · [Что изменилось](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.0.10-debug)
 
-| Главная | Офлайн | Граница принципа |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/android-1.0.10/home.png" width="220" alt="Главная PARADOX"> | <img src="docs/screenshots/android-1.0.10/offline.png" width="220" alt="Случайная дилемма, категории и популярные эксперименты"> | <img src="docs/screenshots/android-1.0.10/principle.png" width="220" alt="Первый из трёх вариантов упражнения «Граница принципа»"> |
+## Превью редизайна · Android 1.1.0
 
-Экраны выше отрисованы из кода версии 1.0.10 на мобильном профиле. Снимок диалога ниже сделан в BlueStacks с живым ответом модели.
+В этой ветке — светлый интерфейс PARADOX. Тестовая сборка устанавливается как **PARADOX Preview** рядом с 1.0.10. У двух приложений отдельная локальная история. Стабильный APK выше остаётся доступен.
+
+| Главная | Дилемма | Статистика |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/redesign/home.png" width="220" alt="Новая главная PARADOX"> | <img src="docs/screenshots/redesign/dilemma.png" width="220" alt="Вопрос и две позиции"> | <img src="docs/screenshots/redesign/statistics.png" width="220" alt="Статистика и переход к истории ответов"> |
+
+[Офлайн-каталог](docs/screenshots/redesign/offline.png) · [Граница принципа](docs/screenshots/redesign/principle.png)
 
 ## Что внутри
 
@@ -20,7 +24,7 @@ PARADOX — русскоязычное Android-приложение с фило�
 - **История и статистика.** Открой прошлую попытку, ответь снова и сравни записи по одному вопросу. История хранится на устройстве.
 - **Диалог с Qwen 3.5 9B.** Обсуди свой аргумент в несколько ходов, попроси пример или уточни позицию. Перед отправкой PARADOX показывает, какие данные получит сервер. По завершении диалога приложение возвращает тебя к твоему черновику.
 
-<img src="docs/screenshots/android-1.0.10/qwen.png" width="720" alt="Живой ответ Qwen 3.5 9B на дилемму «Корабль Тесея» в BlueStacks">
+<img src="docs/screenshots/redesign/qwen.png" width="720" alt="Живой ответ Qwen 3.5 9B на дилемму «Корабль Тесея» в BlueStacks">
 
 ## Установка на Android
 

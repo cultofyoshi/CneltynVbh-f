@@ -29,8 +29,8 @@ android {
         applicationId = "com.cultofyoshi.paradox"
         minSdk = 23
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.0.10"
+        versionCode = 12
+        versionName = "1.1.0"
         // The LeCodes SDK ships arm64-v8a + armeabi-v7a natives. A transitive dependency adds a
         // lone x86_64 library, which would make the package claim an ABI the engine can't load on.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -51,6 +51,7 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".redesign"
             val debugReviewUrl = reviewUrl.ifEmpty { "http://127.0.0.1:8766/v2/argument-review" }
             buildConfigField("String", "REVIEW_URL", "\"$debugReviewUrl\"")
         }
