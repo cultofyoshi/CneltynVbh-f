@@ -1012,8 +1012,10 @@ function openOnlineQuestions(kind: TimelineQuestion["kind"]) {
 function openOnline() {
   Router.push(page("online", UIColumn(
     intro("Онлайн", "Выбери вопрос, чтобы получить обратную связь на свой аргумент."),
-    action("Дилеммы", "online-dilemmas", () => openOnlineQuestions("dilemma"), true),
-    action("Популярные дилеммы", "online-classics", () => openOnlineQuestions("classic")),
+    action("Дилеммы", "online-dilemmas", () => openOnlineQuestions("dilemma"))
+      .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
+    action("Популярные дилеммы", "online-classics", () => openOnlineQuestions("classic"))
+      .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
   ).style({ gap: 14 })), transition)
 }
 
@@ -1021,15 +1023,15 @@ const homeInk = "#162C2D"
 const railTitles = dilemmas.slice(0, 7).map(dilemma => dilemma.title)
 const tickerItemWidth = 350
 
-function homeDestination(label: string, icon: ReturnType<typeof UIImage>, name: string, open: () => void, primary = false) {
+function homeDestination(label: string, icon: ReturnType<typeof UIImage>, name: string, open: () => void) {
   return UIButton(UIColumn(
     icon.style({ width: 23, height: 23 }),
-    wrappedText(label).style({ color: primary ? onAccent : accentText, fontSize: 13,
+    wrappedText(label).style({ color: accentText, fontSize: 13,
       fontWeight: 700, textAlign: "center" })
   ).style({ gap: 5, alignItems: "center", width: "100%" })).named(name)
     .style({ width: 0, flexGrow: 1, minWidth: 0, minHeight: 65, px: 4, py: 9, justifyContent: "center",
-      borderRadius: 12, bgColor: primary ? accentColor : softAccent,
-      $pressed: { bgColor: primary ? accentPressed : surfacePressed } }).onClick(open)
+      borderRadius: 12, bgColor: softAccent,
+      $pressed: { bgColor: surfacePressed } }).onClick(open)
 }
 
 const tickerTrack = UIRow(...[...railTitles, ...railTitles].map((title, index) =>
@@ -1053,6 +1055,14 @@ Router.init(UIScreen(
     homeDecoration(UIImage(assetIcon("lucide:brain", { color: "#77D6B8" })), "16%", "80%", 25, -12),
     homeDecoration(UIImage(assetIcon("lucide:book-open", { color: "#77D6B8" })), "77%", "77%", 30, 17),
     homeDecoration(UIImage(assetIcon("lucide:lightbulb", { color: "#77D6B8" })), "88%", "86%", 18, 13),
+    homeDecoration(UIImage(assetIcon("lucide:hourglass", { color: "#77D6B8" })), "32%", "7%", 18, 14),
+    homeDecoration(UIImage(assetIcon("lucide:compass", { color: "#77D6B8" })), "52%", "12%", 25, -12),
+    homeDecoration(UIImage(assetIcon("lucide:scale", { color: "#77D6B8" })), "69%", "7%", 20, 7),
+    homeDecoration(UIImage(assetIcon("lucide:puzzle", { color: "#77D6B8" })), "88%", "22%", 18, 17),
+    homeDecoration(UIImage(assetIcon("lucide:pen-tool", { color: "#77D6B8" })), "7%", "24%", 17, -20),
+    homeDecoration(UIImage(assetIcon("lucide:feather", { color: "#77D6B8" })), "33%", "88%", 22, -18),
+    homeDecoration(UIImage(assetIcon("lucide:messages-square", { color: "#77D6B8" })), "52%", "78%", 24, 12),
+    homeDecoration(UIImage(assetIcon("lucide:telescope", { color: "#77D6B8" })), "66%", "89%", 20, 10),
     UIColumn(
       heading("PARADOX").style({ color: "#DDF9EF", fontSize: 40, lineHeight: 46, letterSpacing: 1 }),
       heading("Проверь, почему ты так думаешь").style({ color: "#FFFFFF", fontSize: 27, lineHeight: 33 }),
@@ -1063,7 +1073,7 @@ Router.init(UIScreen(
   ).style({ width: "100%", flexGrow: 1, justifyContent: "center", gap: 26, pt: 20, pb: 22 }))
     .style({ flexGrow: 1, flexShrink: 1, minHeight: 0, bgColor: homeInk }).named("page-scroll"),
   UIColumn(UIRow(
-    homeDestination("Офлайн", UIImage(assetIcon("lucide:book-open", { color: "#FFFFFF" })), "open-offline", openOffline, true),
+    homeDestination("Офлайн", UIImage(assetIcon("lucide:book-open", { color: "#18584C" })), "open-offline", openOffline),
     homeDestination("Онлайн", UIImage(assetIcon("lucide:messages-square", { color: "#18584C" })), "open-online", openOnline),
     homeDestination("Моя статистика", UIImage(assetIcon("lucide:chart-no-axes-column", { color: "#18584C" })), "open-mirror", openMirror),
   ).style({ gap: 7, width: "100%", maxWidth: 620, alignSelf: "center" }))
