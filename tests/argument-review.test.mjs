@@ -115,3 +115,21 @@ test("text format accepts a statement and preserves it in the next turn", async 
     { role: "assistant", text: answer.text }, { role: "user", text: "Give an example." }] }
   assert.deepEqual(await (await post(next, headers)).json(), answer)
 })
+
+test("text dialogue keeps the latest user request in context and uses one model call", async () => {
+  const followup = withReply("Give me a different example.")
+  let calls = 0
+  const answer = { text: "Two identical boats may have different histories." }
+  const run = ollamaReview({ transport: async (_url, options) => {
+    calls++
+    const body = JSON.parse(options.body)
+    assert.equal(body.format, undefined)
+    assert.deepEqual(body.messages.at(-1), { role: "user", content: "Give me a different example." })
+    assert.deepEqual(body.messages.at(-2), {
+      role: "assistant", content: review.thought + "\n\n" + review.counterQuestion,
+    })
+    return Response.json({ done: true, message: { content: answer.text } })
+  } })
+  assert.deepEqual(await run(followup, undefined, true), answer)
+  assert.equal(calls, 1)
+})
