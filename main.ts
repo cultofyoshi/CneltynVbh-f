@@ -321,7 +321,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
       ? [field.content] : []),
     UIColumn(() => {
       if (!consent.value) return []
-      if (waiting.value) return [body("Qwen отвечает…").named("review-waiting")]
+      if (waiting.value) return [body("Qwen отвечает… Первый ответ может занять около 30 секунд.").named("review-waiting")]
       const error = failure.value
       const available = !error || error !== "unconfigured"
       return [

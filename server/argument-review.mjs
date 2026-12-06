@@ -6,7 +6,7 @@ import { dialogueReplyFormat, dialogueReplyHeader, maxDialogueAnswer, maxDialogu
 const route = "/v2/argument-review"
 const requestLimit = 64 * 1024
 const windowMs = 60_000
-const modelTimeout = 38_000
+const modelTimeout = 60_000
 const instructions = [
   "Ты Qwen, собеседник в философской дилемме. Пиши по-русски, на ты, кратко.",
   "thought — до 65 знаков: назови конкретную мысль из последней реплики, которую проверяешь.",
@@ -172,7 +172,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
   })
 }
 
-export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "qwen3:4b-instruct", transport = fetch } = {}) {
+export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "qwen3.5:9b", transport = fetch } = {}) {
   return async (input, signal, plainText = false) => {
     const messages = input.messages.map(({ role, text }) => ({ role, content: text }))
     const context = { question: input.question, position: input.position, argument: messages[0].content }

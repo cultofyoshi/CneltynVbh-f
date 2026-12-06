@@ -49,7 +49,7 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
     timer = setTimeout(() => {
       expired = true
       resolve({ kind: "timeout" })
-    }, 42000)
+    }, 65_000)
   })
   async function send(): Promise<ReviewResult> {
     let response: Awaited<ReturnType<typeof fetch>>
