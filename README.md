@@ -4,11 +4,11 @@
 
 PARADOX — русскоязычное Android-приложение с философскими дилеммами. Выбери позицию, сформулируй свой довод, столкнись с возражением и реши, осталось ли твоё мнение прежним. К прошлым ответам можно вернуться и посмотреть, как изменились твои аргументы.
 
-**Android 1.0.10** · [Скачать APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.10-debug/paradox-1.0.10-11-debug.apk) · [Что изменилось](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.0.10-debug)
+**Android 1.1.5** · [Скачать APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.1.5-debug/paradox-1.1.5-17-debug.apk) · [Что изменилось](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.1.5-debug)
 
-## Превью редизайна · Android 1.1.5
+## Интерфейс Android 1.1.5
 
-На главной движется строка с названиями дилемм. По ней нельзя перейти к вопросу. Крупные кнопки внизу открывают офлайн, онлайн и статистику. Тестовая сборка устанавливается как **PARADOX Preview** рядом с 1.0.10. У двух приложений отдельная локальная история. Стабильный APK выше остаётся доступен.
+На главной движется строка с названиями дилемм. По ней нельзя перейти к вопросу. Крупные кнопки внизу открывают офлайн, онлайн и статистику. Основной APK обновляет PARADOX с прежним идентификатором приложения. [Предыдущий релиз 1.0.10](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.0.10-debug) и [отдельное превью](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.1.5-preview) доступны в архиве.
 
 | Главная | Дилемма | Статистика |
 | :---: | :---: | :---: |
@@ -27,11 +27,11 @@ PARADOX — русскоязычное Android-приложение с фило�
 
 ## Установка на Android
 
-1. Скачай [PARADOX 1.0.10](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.10-debug/paradox-1.0.10-11-debug.apk) и открой APK на телефоне. Для BlueStacks можно использовать «Установить APK».
+1. Скачай [PARADOX 1.1.5](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.1.5-debug/paradox-1.1.5-17-debug.apk) и открой APK на телефоне. Для BlueStacks можно использовать «Установить APK».
 2. При обновлении установи APK поверх прежней сборки с той же подписью, чтобы сохранить ответы.
 3. Офлайн-дилеммы, эксперименты и история доступны сразу. Для диалога с Qwen запусти локальный сервер по инструкции ниже.
 
-Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 11`. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
+Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 17`. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
 
 ## Локальный сервер для Qwen
 

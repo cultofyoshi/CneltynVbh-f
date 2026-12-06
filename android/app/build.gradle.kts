@@ -51,7 +51,6 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".redesign"
             val debugReviewUrl = reviewUrl.ifEmpty { "http://127.0.0.1:8766/v2/argument-review" }
             buildConfigField("String", "REVIEW_URL", "\"$debugReviewUrl\"")
         }
