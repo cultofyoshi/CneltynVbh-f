@@ -1040,8 +1040,19 @@ const tickerTrack = UIRow(...[...railTitles, ...railTitles].map((title, index) =
   ).style({ width: tickerItemWidth, flexShrink: 0, pl: 12, gap: 13, alignItems: "center" })
 )).style({ width: tickerItemWidth * railTitles.length * 2, flexShrink: 0 }).named("home-ticker-track")
 
+function homeDecoration(icon: ReturnType<typeof UIImage>, left: `${number}%`, top: `${number}%`, size: number, tilt: number) {
+  return icon.style({ position: "absolute", left, top, width: size, height: size,
+    opacity: 0.20, transform: "rotate(" + tilt + "deg)" })
+}
+
 Router.init(UIScreen(
   UIScrollable(UIColumn(
+    homeDecoration(UIImage(assetIcon("lucide:book-open", { color: "#77D6B8" })), "12%", "17%", 32, -15),
+    homeDecoration(UIImage(assetIcon("lucide:brain", { color: "#77D6B8" })), "80%", "14%", 31, 12),
+    homeDecoration(UIImage(assetIcon("lucide:lightbulb", { color: "#77D6B8" })), "69%", "24%", 21, -16),
+    homeDecoration(UIImage(assetIcon("lucide:brain", { color: "#77D6B8" })), "16%", "80%", 25, -12),
+    homeDecoration(UIImage(assetIcon("lucide:book-open", { color: "#77D6B8" })), "77%", "77%", 30, 17),
+    homeDecoration(UIImage(assetIcon("lucide:lightbulb", { color: "#77D6B8" })), "88%", "86%", 18, 13),
     UIColumn(
       heading("PARADOX").style({ color: "#DDF9EF", fontSize: 40, lineHeight: 46, letterSpacing: 1 }),
       heading("Проверь, почему ты так думаешь").style({ color: "#FFFFFF", fontSize: 27, lineHeight: 33 }),

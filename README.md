@@ -6,7 +6,7 @@ PARADOX — русскоязычное Android-приложение с фило�
 
 **Android 1.0.10** · [Скачать APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.0.10-debug/paradox-1.0.10-11-debug.apk) · [Что изменилось](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.0.10-debug)
 
-## Превью редизайна · Android 1.1.2
+## Превью редизайна · Android 1.1.3
 
 На главной движется строка с названиями дилемм. По ней нельзя перейти к вопросу. Крупные кнопки внизу открывают офлайн, онлайн и статистику. Тестовая сборка устанавливается как **PARADOX Preview** рядом с 1.0.10. У двух приложений отдельная локальная история. Стабильный APK выше остаётся доступен.
 
