@@ -25,7 +25,9 @@ const replySchema = {
 }
 
 const dialogueInstructions = [
-  "Ты собеседник в философской дилемме. Ответь на последнюю реплику простым русским языком, на ты. До двух коротких предложений.",
+  "Ответь на последнюю реплику простым русским языком, на ты. Обычно достаточно двух коротких предложений.",
+  "Дилемма из приложения — необязательный фон. Если в реплике новая тема или самостоятельная задача, отвечай на неё напрямую и не связывай с прежней дилеммой.",
+  "Для задачи с числами сохрани условия и дай результат с коротким обоснованием, если знаешь решение. Если не уверен, обозначь, что удалось установить.",
   "Если попросили пример, сразу опиши, кто что сделал и что из этого вышло. Для другого примера возьми новый сюжет.",
   "Если человек уточнил или сменил позицию, назови старый и новый критерии, если оба есть в его словах. Не добавляй ему убеждений.",
   "Если человек уже назвал две ценности, поясни их конфликт на его условиях. Если он предложил правило без исключений, покажи одно возможное исключение.",
@@ -176,7 +178,11 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "qwen
   return async (input, signal, plainText = false) => {
     const messages = input.messages.map(({ role, text }) => ({ role, content: text }))
     const context = { question: input.question, position: input.position, argument: messages[0].content }
-    messages[0] = { role: "user", content: JSON.stringify(context) }
+    const background = JSON.stringify({ question: context.question, position: context.position })
+    messages[0] = { role: "user", content: plainText
+      ? "Фон из приложения (учитывай только если относится к реплике): " + background
+        + "\nМоя реплика:\n" + context.argument
+      : JSON.stringify(context) }
     const response = await transport(new URL("/api/chat", baseUrl), {
       method: "POST",
       signal,

@@ -124,6 +124,8 @@ test("text dialogue keeps the latest user request in context and uses one model 
     calls++
     const body = JSON.parse(options.body)
     assert.equal(body.format, undefined)
+    assert.equal(body.messages[1].role, "user")
+    assert.equal(body.messages[1].content.split("\nМоя реплика:\n").at(-1), input.messages[0].text)
     assert.deepEqual(body.messages.at(-1), { role: "user", content: "Give me a different example." })
     assert.deepEqual(body.messages.at(-2), {
       role: "assistant", content: review.thought + "\n\n" + review.counterQuestion,
