@@ -37,7 +37,7 @@ export function parseQwenReply(value: unknown): QwenReply | null {
 
 export type ReviewResult =
   | { kind: "success"; reply: { text: string } }
-  | { kind: "network" | "limited" | "service" | "unconfigured" | "timeout" }
+  | { kind: "network" | "limited" | "service" | "unconfigured" | "timeout" | "expired" }
 
 const endpoint = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
 
@@ -72,6 +72,7 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
       return { kind: "network" }
     }
     if (response.status === 0) return { kind: "network" }
+    if (response.status === 409) return { kind: "expired" }
     if (response.status === 429) return { kind: "limited" }
     if (response.status === 504) return { kind: "timeout" }
     if (response.status !== 200) return { kind: "service" }

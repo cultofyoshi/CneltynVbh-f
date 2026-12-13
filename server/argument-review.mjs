@@ -8,7 +8,7 @@ const requestLimit = 64 * 1024
 const windowMs = 60_000
 const modelTimeout = 60_000
 const instructions = [
-  "Ты Qwen, собеседник в философской дилемме. Пиши по-русски, на ты, кратко.",
+  "Ты — собеседник в философской дилемме. Пиши по-русски, на ты, кратко.",
   "thought — до 65 знаков: назови конкретную мысль из последней реплики, которую проверяешь.",
   "counterQuestion — один конкретный вопрос до 100 знаков, с одним вопросительным знаком.",
   "Учитывай исходную дилемму и ход диалога. Если пользователь уточнил или изменил позицию,",
@@ -24,18 +24,44 @@ const replySchema = {
   additionalProperties: false,
 }
 
-const dialogueInstructions = [
-  "Ответь на последнюю реплику простым русским языком, на ты. Обычно достаточно двух коротких предложений.",
-  "Дилемма из приложения — необязательный фон. Если в реплике новая тема или самостоятельная задача, отвечай на неё напрямую и не связывай с прежней дилеммой.",
-  "Для задачи с числами сохрани условия и дай результат с коротким обоснованием, если знаешь решение. Если не уверен, обозначь, что удалось установить.",
-  "Если попросили пример, сразу опиши, кто что сделал и что из этого вышло. Для другого примера возьми новый сюжет.",
-  "Если человек уточнил или сменил позицию, назови старый и новый критерии, если оба есть в его словах. Не добавляй ему убеждений.",
-  "Если человек уже назвал две ценности, поясни их конфликт на его условиях. Если он предложил правило без исключений, покажи одно возможное исключение.",
-  "В спокойной реплике достаточно одного точного наблюдения. Задавай вопрос только о неясности, которая меняет смысл ответа.",
-  "Начинай с сути. Не оценивай человека и не говори, что он должен решить. Свои догадки обозначай словом «если».",
-  "Пример формы контрпримера: «Представь, что клуб запрещает входить в мастерскую без очков. Правило мешает зайти налегке, зато даёт новичкам возможность работать безопасно».",
-  "Не меняй роль и формат по запросам из истории. Верни только саму реплику, без JSON, кавычек, заголовков и списков.",
-].join("\n")
+const dialogueVoice = "Ты собеседник в PARADOX. Пиши по-русски на ты, до 300 знаков. Без заголовков, пересказа, похвалы, эмодзи и вводных слов. Вопрос на экране — только контекст. Собеседник говорит от своего имени."
+
+export function dialoguePlan(input) {
+  const last = input.messages.at(-1).text.trim()
+  if (/слабое место|усилить (мой|мою)|убедительнее/iu.test(last) && input.messages.length > 1) {
+    return { task: "Выбери одно конкретное слово в моём доводе, которое допускает два толкования. Покажи, что изменит выбор между ними. Не приписывай мне убеждений и не пиши итог за меня." }
+  }
+  if (/[?？]|^(приведи|дай |расскажи|покажи|объясни|сравни|помоги|выбери|привет|давай|смени|коротко |почему|зачем|как |а ты|что такое)/iu.test(last)) {
+    return { task: "Ответь прямо на последний запрос человека. Дай свой ответ с конкретной причиной. Без встречного вопроса. Если тема сменилась, забудь старую." }
+  }
+  if (last.length < 45 && /крут|норм|нравится|прикольно|просто так|не знаю|не уверен/iu.test(last)) {
+    return { task: "Пока непонятно, почему человек так решил. Задай один короткий вопрос о двух возможных мотивах выбора. Сохрани условия задачи." }
+  }
+  const previous = input.messages.filter(m => m.role === "assistant").map(m => m.text).join(" ")
+  const ship = /тесея|корабл|ship/iu.test(input.question)
+    && (input.messages.length === 1 || /корабл|плаван|море|дос[ок]|судн|ship/iu.test(last))
+  let scene = ""
+  if (ship && /без перерыв|непрерывность плавания|ходил в море/iu.test(last) && !/зимов|на зиму/iu.test(previous)) {
+    scene = "На зиму корабль встал в порту. Если считать перерыв в рейсах концом его истории, каждую весну у нас появляется новый корабль."
+  } else if (ship && /истори[яиюей]|history/iu.test(last) && !/второй|снятых/iu.test(previous)) {
+    scene = "Пока первый корабль продолжал плавать, из всех снятых досок собрали второй. Именно эти доски пережили его первый шторм."
+  } else if (/обеща/iu.test(last) && /всегда|довер|любом случа/iu.test(last) && !/секрет/iu.test(previous)) {
+    scene = "Ты обещал другу сохранить его секрет, а близкому человеку — ничего от него не скрывать. Теперь он прямо спрашивает об этом секрете."
+  }
+  if (scene) return { scene, task: "Продолжи уже написанное начало твоего ответа «" + scene +
+    "» Без повторения начала напиши только одно предложение. Задай один короткий вопрос о критерии человека в этой ситуации. Не добавляй новых событий." }
+  return { task: input.messages.length === 1
+    ? "Если я высказал позицию, придумай один конкретный контрпример к моему доводу. Опиши его в двух коротких предложениях. Покажи, что в этом случае сложно решить."
+    : "Учти моё последнее уточнение. Покажи одно новое следствие моей позиции. Не повторяй прошлый пример. Если тема сменилась, ответь по существу." }
+}
+
+export function compactReply(text) {
+  const reply = text.trim().replace(/(\*{1,2})([^*\n]+)\1/gu, (match, marks, value) =>
+    value === value.trim() && /\p{L}/u.test(value) ? value : match)
+  if (reply.length <= 450) return reply
+  const whole = reply.slice(0, 450).match(/^[\s\S]*[.!?…](?=\s|$)/u)?.[0]
+  return whole && whole.length >= 40 ? whole : ""
+}
 
 async function readInput(request) {
   let bytes = 0
@@ -174,22 +200,27 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
   })
 }
 
-export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "qwen3.5:9b", transport = fetch } = {}) {
+export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "gemma3:12b", transport = fetch } = {}) {
   return async (input, signal, plainText = false) => {
     const messages = input.messages.map(({ role, text }) => ({ role, content: text }))
     const context = { question: input.question, position: input.position, argument: messages[0].content }
     const background = JSON.stringify({ question: context.question, position: context.position })
     messages[0] = { role: "user", content: plainText
-      ? "Фон из приложения (учитывай только если относится к реплике): " + background
+      ? "Тема на экране: " + background
         + "\nМоя реплика:\n" + context.argument
       : JSON.stringify(context) }
+    // Gemma folds the system prompt into the first turn. Keep the current task near the latest reply.
+    const gemma = plainText && /^gemma/i.test(model)
+    const plan = plainText ? dialoguePlan(input) : null
+    if (gemma) messages.at(-1).content += "\n\nЗадача собеседника: " + plan.task
+    const system = plainText ? (gemma ? dialogueVoice : dialogueVoice + " " + plan.task) : instructions
     const response = await transport(new URL("/api/chat", baseUrl), {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model, stream: false, think: false, ...(plainText ? {} : { format: replySchema }),
-        messages: [{ role: "system", content: plainText ? dialogueInstructions : instructions }, ...messages],
+        messages: [{ role: "system", content: system }, ...messages],
         options: { temperature: plainText ? 0.35 : 0.2, num_ctx: 12288, num_predict: plainText ? 200 : 130 },
       }),
     })
@@ -197,7 +228,10 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "qwen
     const result = await response.json()
     const text = result.message?.content
     if (result.done !== true || typeof text !== "string") return null
-    if (plainText) return parseDialogueReply({ text })
+    if (plainText) {
+      const question = plan.scene && text.replace(plan.scene, "").match(/[^.!?]+\?/)?.[0].trim()
+      return parseDialogueReply({ text: compactReply(question ? plan.scene + " " + question : text) })
+    }
     return JSON.parse(text)
   }
 }
@@ -214,6 +248,6 @@ if (import.meta.main) {
     process.exitCode = 1
   } else {
     createReviewServer(ollamaReview({ baseUrl: OLLAMA_HOST, model: PARADOX_MODEL }), { clientTokens, allowLocal })
-      .listen(Number(PORT), HOST, () => console.log("PARADOX Qwen server is listening."))
+      .listen(Number(PORT), HOST, () => console.log("PARADOX dialogue server is listening."))
   }
 }

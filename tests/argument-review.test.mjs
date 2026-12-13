@@ -2,8 +2,20 @@ import assert from "node:assert/strict"
 import { once } from "node:events"
 import test from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
-import { createReviewServer, ollamaReview } from "../server/argument-review.mjs"
+import { createReviewServer, ollamaReview, dialoguePlan, compactReply } from "../server/argument-review.mjs"
 import { parseQwenReply } from "../src/argumentReview.ts"
+
+test("dialogue follows the latest intention and keeps complete sentences", () => {
+  const request = { ...input, question: "Корабль Тесея", messages: [{ role: "user", text: "Его история продолжается" }] }
+  assert.match(dialoguePlan(request).scene, /второй/)
+  assert.equal(dialoguePlan({ ...request, messages: withReply("Что выбрать для соуса?").messages }).scene, undefined)
+  assert.equal(compactReply("Это *пример* и **мысль**, 2 * 3 * 4."), "Это пример и мысль, 2 * 3 * 4.")
+  assert.match(dialoguePlan(withReply("Какое слабое место стоит прояснить?")).task, /толкования/)
+  const sentence = "Этот пример оставляет место для двух разных решений."
+  assert.equal(compactReply(sentence + " " + "а".repeat(500)), sentence)
+  assert.equal(compactReply("б".repeat(500)), "")
+  assert.equal(compactReply("  Коротко. "), "Коротко.")
+})
 
 const review = { thought: "Ты выбираешь форму.", counterQuestion: "Когда этот критерий перестаёт работать?" }
 const input = { question: "Что остаётся тем же?", messages: [{ role: "user", text: "  Форма.\nИ связи.  " }] }
@@ -126,7 +138,9 @@ test("text dialogue keeps the latest user request in context and uses one model 
     assert.equal(body.format, undefined)
     assert.equal(body.messages[1].role, "user")
     assert.equal(body.messages[1].content.split("\nМоя реплика:\n").at(-1), input.messages[0].text)
-    assert.deepEqual(body.messages.at(-1), { role: "user", content: "Give me a different example." })
+    assert.equal(body.messages.at(-1).role, "user")
+    assert.equal(body.messages.at(-1).content.split("\n\nЗадача собеседника:")[0], "Give me a different example.")
+    assert.match(body.messages.at(-1).content, /Задача собеседника/)
     assert.deepEqual(body.messages.at(-2), {
       role: "assistant", content: review.thought + "\n\n" + review.counterQuestion,
     })

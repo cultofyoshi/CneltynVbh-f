@@ -82,7 +82,7 @@ function navigationButton(label: string, icon: ReturnType<typeof UIImage>, name:
   ).style({ gap: 8, minWidth: 0, flexShrink: 1, alignItems: "center" }))
     .named(name)
     .style({
-      minHeight: 44, minWidth: 0, flexShrink: 1, px: 14, py: 10, borderRadius: 8, bgColor: surfaceColor,
+      minHeight: 48, minWidth: 0, flexShrink: 1, px: 14, py: 10, borderRadius: 8, bgColor: surfaceColor,
       borderWidth: 1, borderColor: lineColor, $pressed: { bgColor: surfacePressed },
     })
     .onClick(onTap)
@@ -143,8 +143,8 @@ function goHome() {
 function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
   Router.push(page("draft-exit-confirmation", UIColumn(
     intro("Выйти из прохождения?", "Черновик будет потерян."),
-    action("Остаться", "stay-with-draft", popScreen),
-    action(label, name, onDiscard, true)
+    action("Остаться", "stay-with-draft", popScreen, true),
+    deleteAction(label, name, onDiscard)
   ).style({ gap: 16 }), { showNavigation: false }), transition)
 }
 
@@ -224,6 +224,13 @@ function draftField(name: string, placeholder: string, value: string, update: (t
       .style({ gap: 4 }),
     leave,
     restore,
+    suggest(text: string) {
+      if (hasDraftText(input.value)) return
+      storedValue = text
+      input.value = text
+      update(text)
+      message.value = ""
+    },
     clearIfUnchanged(sent: string) {
       if (storedValue !== sent) return
       storedValue = ""
@@ -255,7 +262,17 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
   const waiting = signal(false)
   const failure = signal<Exclude<ReviewResult["kind"], "success"> | "interrupted" | null>(null)
   const showEarlier = signal(false)
-  const field = draftField("dialogue-input", "Твой ответ", "", () => {})
+  const composing = signal(false)
+  const field = draftField("dialogue-input", "Возрази, уточни или спроси…", "", text => { composing.value = hasDraftText(text) })
+  function returnToArgument() {
+    field.leave()
+    if (!composing.value) return popScreen()
+    Router.push(page("leave-discussion", UIColumn(
+      intro("Оставить реплику?", "Если вернуться к аргументу, неотправленная реплика пропадёт. Сам аргумент останется."),
+      action("Продолжить писать", "keep-reply", popScreen, true),
+      deleteAction("Вернуться без реплики", "discard-reply", () => Router.pop(-2, transition))
+    ).style({ gap: 14 }), { showNavigation: false }), transition)
+  }
   let generation = 0
 
   async function submit(next: DialogueMessage[]) {
@@ -281,30 +298,31 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
 
   function sendReply() {
     if (waiting.value || transcript.value.length >= maxDialogueReplies * 2) return
-    const answer = field.read("Напиши ответ на вопрос Qwen.", maxDialogueAnswer)
+    const answer = field.read("Напиши реплику или выбери подсказку.", maxDialogueAnswer)
     if (answer !== null) void submit([...transcript.value, { role: "user", text: answer }])
   }
 
   const errors = {
     network: "Связь прервалась. Можно повторить запрос или завершить обсуждение.",
     limited: "Слишком много запросов. Попробуй немного позже.",
-    service: "Qwen пока недоступна. Попробуй ещё раз позже.",
-    unconfigured: "Сервис Qwen недоступен в этой сборке.",
-    timeout: "Qwen не успела ответить. Можно повторить запрос или завершить обсуждение.",
+    expired: "Срок диалога истёк. Начни заново с исходного аргумента. Набранная реплика останется в поле.",
+    service: "Модель пока недоступна. Попробуй ещё раз или вернись к аргументу.",
+    unconfigured: "Чат с ИИ недоступен в этой сборке.",
+    timeout: "Модель не успела ответить. Можно повторить запрос или завершить обсуждение.",
     interrupted: "Запрос прерван. Можно отправить его снова.",
   }
 
   function bubble(message: DialogueMessage, index: number) {
-    return textBlock(message.role === "user" ? "Ты" : "Qwen", message.text, "dialogue-message-" + index)
+    return textBlock(message.role === "user" ? "Ты" : "Собеседник", message.text, "dialogue-message-" + index)
       .style({ p: 14, bgColor: message.role === "assistant" ? softAccent : surfaceColor,
         borderLeftColor: message.role === "assistant" ? accentColor : lineColor, borderLeftWidth: 3, borderRadius: 4 })
   }
 
   const screen = passagePage("argument-review", UIColumn(
-    heading("Обсуждение с Qwen"),
+    heading("Обсуждение с ИИ"),
     UIColumn(() => {
       if (!consent.value) return [
-        caption("Сервер получит данные ниже и последующие реплики этого обсуждения. История и другие ответы останутся на устройстве."),
+        caption("На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
         textBlock("Вопрос", context.question, "review-question"),
         ...(context.position ? [textBlock("Твоя позиция", context.position, "review-position")] : []),
         textBlock("Твой аргумент", argument, "review-answer"),
@@ -323,9 +341,17 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
       ? [field.content] : []),
     UIColumn(() => {
       if (!consent.value) return []
-      if (waiting.value) return [body("Qwen отвечает… Первый ответ может занять около 30 секунд.").named("review-waiting")]
+      if (waiting.value) return [body("Собеседник обдумывает ответ… Это может занять до минуты.").named("review-waiting")]
       const error = failure.value
-      const available = !error || error !== "unconfigured"
+      if (error === "expired") return [
+        body(errors.expired).named("review-error"),
+        action("Начать заново с аргумента", "restart-review", () => {
+          showEarlier.value = false
+          transcript.value = []
+          sendFirst()
+        }, true),
+      ]
+      const available = error !== "unconfigured"
       return [
         ...(error ? [validationText(errors[error]).named("review-error")] : []),
         ...(transcript.value.length >= maxDialogueReplies * 2
@@ -335,8 +361,22 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
             : [action("Отправить", "dialogue-send", sendReply, true)]) : []),
       ]
     }).style({ gap: 10 }),
-    action("Завершить обсуждение", "continue-reasoning", popScreen),
-  ).style({ gap: 12 }), source, depth, { hasDraft: () => true }).onOpen(field.restore)
+    UIColumn(() => {
+      const turns = transcript.value.length / 2
+      if (!turns || waiting.value || failure.value || turns >= maxDialogueReplies) return []
+      return [
+        caption("Обменов репликами " + turns + " из " + maxDialogueReplies),
+        ...(!composing.value ? [
+          caption("Можно вставить в поле и изменить"),
+          action("Попросить контрпример", "suggest-example", () =>
+            field.suggest("Приведи другой конкретный пример, в котором мой довод не сработает.")),
+          action("Усилить мою позицию", "suggest-support", () =>
+            field.suggest("Какое слабое место мне стоит прояснить, чтобы моя позиция стала убедительнее?")),
+        ] : []),
+      ]
+    }).style({ gap: 6 }),
+    action("Вернуться к аргументу", "continue-reasoning", returnToArgument),
+  ).style({ gap: 12 }), source, depth, { hasDraft: () => true, captureDraft: field.leave }).onOpen(field.restore)
   screen.onClose(() => {
     generation++
     if (waiting.value) {
@@ -723,7 +763,7 @@ function openQuestionTimeline(question: TimelineQuestion) {
         : orderedAnswers.map((entry, index) => action(
           infoCard("Попытка " + (index + 1), completionTime(entry.completedAt), body(reasoningPreview(entry.answer))),
           "timeline-row-" + index,
-          () => openClassicRecord(entry.id, true, orderedAnswers[index - 1])
+          () => openClassicRecord(entry.id, message => { notice.value = message }, true, orderedAnswers[index - 1])
         ))
       return count === 1 ? [...rows, body(nextComparison)] : rows
     }).style({ gap: 12 })
@@ -739,20 +779,24 @@ function openQuestionTimeline(question: TimelineQuestion) {
 }
 
 function openMirror() {
+  const classicsCount = signal(classicMemory.getAll().length)
   const profile = signal(buildPersonalityProfile(personalityMemory.getAll()))
   Router.push(page("mirror", UIColumn(
     heading("Моя статистика"),
     UIColumn(() => [
       wrappedText("Завершено дилемм: " + profile.value.completedCount)
         .style({ color: primaryText, fontSize: 19, fontWeight: 700 }),
+      caption("Ответов на популярные дилеммы: " + classicsCount.value).named("classic-count"),
       wrappedText("Пересмотров позиции: " + profile.value.revisions)
         .style({ color: mutedColor, fontSize: 16 }),
     ]).style({ gap: 7, p: 16, borderRadius: surfaceRadius, bgColor: softAccent }),
-    action("История", "open-history", openHistory),
+    action("История дилемм", "open-history", openHistory),
+    action("Ответы на популярные дилеммы", "mirror-classics", openClassicAnswers),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     UIColumn(() => mirrorObservations(profile.value)
       .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 })
   ).style({ gap: 16 })).onOpen(() => {
+    classicsCount.value = classicMemory.getAll().length
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
   }), transition)
 }
@@ -857,6 +901,7 @@ function openOffline() {
 }
 
 function openClassicAnswers() {
+  const notice = signal("")
   const answers = signal<ClassicAnswer[]>([])
   Router.push(page("classic-answers", UIColumn(
     heading("Мои ответы"),
@@ -864,17 +909,28 @@ function openClassicAnswers() {
       const experiment = classicExperiments.find(item => item.id === entry.experimentId)
       if (!experiment) return null
       return action(infoCard(experiment.title, completionTime(entry.completedAt),
-        body(reasoningPreview(entry.answer))), "classic-answer-" + index, () => openClassicRecord(entry.id))
+        body(reasoningPreview(entry.answer))), "classic-answer-" + index, () => openClassicRecord(entry.id, message => { notice.value = message }))
     })).style({ gap: 16 })
-  ).style({ gap: 16 })).onOpen(() => {
+  ).style({ gap: 16 }), { footer: deletionNotice(notice) }).onOpen(() => {
     answers.value = newestPassages(classicMemory.getAll())
   }), transition)
 }
 
-function openClassicRecord(id: string, fromTimeline = false, previous?: ClassicAnswer) {
+function openClassicRecord(id: string, onRemoved: (message: string) => void, fromTimeline = false, previous?: ClassicAnswer) {
   const entry = classicMemory.getAll().find(item => item.id === id)
   const experiment = entry && classicExperiments.find(item => item.id === entry.experimentId)
   if (!entry || !experiment) return
+
+  const confirming = signal(false)
+  function removeClassic() {
+    if (!confirming.value) return
+    confirming.value = false
+    const result = classicMemory.remove(id)
+    onRemoved(result.persistence === "session-only"
+      ? "Ответ удалён в текущем сеансе и может вернуться после перезапуска."
+      : "Ответ удалён.")
+    popScreen()
+  }
 
   function answerContent(answer: ClassicAnswer, label?: string) {
     return UIColumn(
@@ -891,14 +947,25 @@ function openClassicRecord(id: string, fromTimeline = false, previous?: ClassicA
   Router.push(page("classic-answer", UIColumn(
     UIColumn(heading(experiment.title), ...(previous ? [] : [completionTime(entry.completedAt)]))
       .style({ gap: 5 }),
+    caption(experiment.situation),
     body(experiment.question),
     ...(previous ? [answerContent(previous, "Предыдущий ответ")] : []),
     answerContent(entry, previous ? "Текущий ответ" : undefined),
-    action("Ответить снова", "answer-again", () => {
-      const repeat = repeatAttempt({ kind: "classic", item: experiment }, fromTimeline)
-      openClassicExperiment(experiment, { kind: "record", repeat })
-    }, true)
-  ).style({ gap: 16 })), transition)
+    UIColumn(() => confirming.value ? [
+      body("Удалить этот ответ и дополнение к нему? Остальные попытки сохранятся."),
+      deleteAction("Подтвердить удаление", "confirm-delete", removeClassic),
+      action("Отмена", "cancel-delete", () => { confirming.value = false }),
+    ] : [
+      action("Ответить снова", "answer-again", () => {
+        const repeat = repeatAttempt({ kind: "classic", item: experiment }, fromTimeline)
+        openClassicExperiment(experiment, { kind: "record", repeat })
+      }, true),
+      deleteAction("Удалить запись", "delete-record", () => { confirming.value = true }),
+    ]).style({ gap: 12 })
+  ).style({ gap: 16 }), { onBack: () => {
+    if (confirming.value) confirming.value = false
+    else popScreen()
+  } }), transition)
 }
 
 function infoCard(title: string, ...details: ReturnType<typeof UIText>[]) {
@@ -973,7 +1040,7 @@ function openClassicExperiment(experiment: ClassicExperiment, source: PassageSou
     field.content,
     ...(source.kind === "online" ? [action("Проверить аргумент с ИИ", "open-review", () => {
       const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
-      if (answer !== null) openArgumentReview({ question: experiment.question }, answer, source, 2)
+      if (answer !== null) openArgumentReview({ question: experiment.title + "\n" + experiment.situation + "\n" + experiment.question }, answer, source, 2)
     })] : []),
     action("Дальше", "classic-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) openFollowUp()
@@ -996,26 +1063,58 @@ function openClassics() {
   ).style({ gap: 14 })), transition)
 }
 
+function searchList(title: string, name: string, entries: { keywords: string; render: () => ReturnType<typeof UIButton> }[]) {
+  const clean = (text: string) => text.toLowerCase().replace(/ё/g, "е").trim()
+  const indexed = entries.map(entry => ({ ...entry, keywords: clean(entry.keywords) }))
+  const query = signal("")
+  const input = UIInput().named("question-search").style({
+    placeholder: "Поиск по теме или вопросу", placeholderColor: mutedColor, color: primaryText,
+    fontSize: 17, minHeight: 50, minWidth: 0, px: 12, py: 10, borderWidth: 1, borderColor: lineColor,
+    bgColor: surfaceColor, borderRadius: 12, keyboardShrink: true, $focused: { borderColor: accentText },
+  })
+  input.onChange(value => { query.value = clean(value) })
+  return page(name, UIColumn(
+    heading(title), input,
+    UIColumn(() => {
+      const words = query.value.split(/\s+/)
+      const hits = indexed.filter(entry => words.every(word => entry.keywords.includes(word)))
+      return [
+        ...(query.value ? [action("Сбросить поиск", "clear-search", () => {
+          input.value = ""
+          query.value = ""
+          input.blur()
+        })] : []),
+        caption(hits.length ? "Вопросов " + hits.length + " из " + indexed.length : "Совпадений нет. Попробуй другое слово.").named("search-summary"),
+        ...hits.map(entry => entry.render()),
+      ]
+    }).style({ gap: 10 }),
+  ).style({ gap: 10 }))
+}
+
 function openOnlineQuestions(kind: TimelineQuestion["kind"]) {
   const source: PassageSource = { kind: "online" }
-  const items = kind === "dilemma"
-    ? dilemmas.map(dilemma => action(infoCard(dilemma.title, caption(categoryTitles[dilemma.category])),
-      "online-dilemma-" + dilemma.id, () => startDilemma(dilemma, source)))
-    : classicExperiments.map(experiment => action(infoCard(experiment.title, caption(experiment.description)),
-      "online-classic-" + experiment.id, () => openClassicExperiment(experiment, source)))
-  Router.push(page("online-questions", UIColumn(
-    heading(kind === "dilemma" ? "Дилеммы" : "Популярные дилеммы"),
-    ...items
-  ).style({ gap: 10 })), transition)
+  const entries = kind === "dilemma"
+    ? dilemmas.map(dilemma => ({
+      keywords: [dilemma.title, categoryTitles[dilemma.category], dilemma.question].join(" "),
+      render: () => action(infoCard(dilemma.title, caption(categoryTitles[dilemma.category])),
+        "online-dilemma-" + dilemma.id, () => startDilemma(dilemma, source)),
+    }))
+    : classicExperiments.map(experiment => ({
+      keywords: [experiment.title, experiment.description, experiment.situation, experiment.question].join(" "),
+      render: () => action(infoCard(experiment.title, caption(experiment.description)),
+        "online-classic-" + experiment.id, () => openClassicExperiment(experiment, source)),
+    }))
+  Router.push(searchList(kind === "dilemma" ? "Дилеммы" : "Популярные дилеммы", "online-questions", entries), transition)
 }
 
 function openOnline() {
   Router.push(page("online", UIColumn(
-    intro("Онлайн", "Выбери вопрос, чтобы получить обратную связь на свой аргумент."),
-    action("Дилеммы", "online-dilemmas", () => openOnlineQuestions("dilemma"))
+    intro("Онлайн", "Сформулируй свою мысль, обсуди её с ИИ и реши, что изменить в ответе."),
+    action(infoCard("Дилеммы", caption("Две позиции и твой аргумент")), "online-dilemmas", () => openOnlineQuestions("dilemma"))
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
-    action("Популярные дилеммы", "online-classics", () => openOnlineQuestions("classic"))
+    action(infoCard("Популярные дилеммы", caption("Мысленный эксперимент со свободным ответом")), "online-classics", () => openOnlineQuestions("classic"))
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
+    caption("ИИ подключается по твоему запросу. Можно пройти весь путь самостоятельно."),
   ).style({ gap: 14 })), transition)
 }
 
@@ -1068,7 +1167,7 @@ Router.init(UIScreen(
     UIColumn(
       heading("PARADOX").style({ color: "#DDF9EF", fontSize: 40, lineHeight: 46, letterSpacing: 1 }),
       heading("Проверь, почему ты так думаешь").style({ color: "#FFFFFF", fontSize: 27, lineHeight: 33 }),
-      caption("Философские дилеммы и практика аргументации.").style({ color: "#AFCDC6" })
+      caption("Выбери дилемму. Обоснуй свою позицию и проверь её в споре с ИИ или самостоятельно.").style({ color: "#AFCDC6" })
     ).style({ width: "100%", maxWidth: 620, px: 24, gap: 10, alignSelf: "center" }),
     UIColumn(tickerTrack).style({ width: "100%", overflow: "hidden", borderTopWidth: 1, borderBottomWidth: 1,
       borderTopColor: "#3D615A", borderBottomColor: "#3D615A", py: 14 }).named("home-ticker"),
