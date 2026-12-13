@@ -4,15 +4,15 @@
 
 PARADOX — русскоязычное Android-приложение с философскими дилеммами. Выбери позицию, сформулируй свой довод, столкнись с возражением и реши, осталось ли твоё мнение прежним. К прошлым ответам можно вернуться и посмотреть, как изменились твои аргументы.
 
-**В разработке · Android 1.2.0 (18)**
+**Android 1.2.0 (18) · Тестовая сборка**
 
 Поиск по теме и тексту в обоих каталогах онлайн, редактируемые подсказки для обсуждения и управление ответами на популярные дилеммы из статистики. Сервер использует локальную Gemma 3 12B. Для запуска по USB нужен компьютер с Ollama.
 
-**Опубликованная версия Android 1.1.5** · [Скачать APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.1.5-debug/paradox-1.1.5-17-debug.apk) · [Что изменилось](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.1.5-debug)
+**Android 1.2.0** · [Скачать APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.2.0-debug/paradox-1.2.0-18-debug.apk) · [Что изменилось](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.2.0-debug)
 
 ## Интерфейс Android 1.1.5
 
-На главной движется строка с названиями дилемм. По ней нельзя перейти к вопросу. Крупные кнопки внизу открывают офлайн, онлайн и статистику. Основной APK обновляет PARADOX с прежним идентификатором приложения. [Предыдущий релиз 1.0.10](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.0.10-debug) и [отдельное превью](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.1.5-preview) доступны в архиве.
+На главной движется строка с названиями дилемм. По ней нельзя перейти к вопросу. Крупные кнопки внизу открывают офлайн, онлайн и статистику. Основной APK обновляет PARADOX с прежним идентификатором приложения. [Предыдущий релиз 1.1.5](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.1.5-debug) и [отдельное превью](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.1.5-preview) доступны в архиве.
 
 | Главная | Дилемма | Статистика |
 | :---: | :---: | :---: |
@@ -31,11 +31,11 @@ PARADOX — русскоязычное Android-приложение с фило�
 
 ## Установка на Android
 
-1. Скачай [PARADOX 1.1.5](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.1.5-debug/paradox-1.1.5-17-debug.apk) и открой APK на телефоне. Для BlueStacks можно использовать «Установить APK».
+1. Скачай [PARADOX 1.2.0](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.2.0-debug/paradox-1.2.0-18-debug.apk) и открой APK на телефоне. Для BlueStacks можно использовать «Установить APK».
 2. При обновлении установи APK поверх прежней сборки с той же подписью, чтобы сохранить ответы.
 3. Офлайн-дилеммы, эксперименты и история доступны сразу. Для диалога с ИИ запусти локальный сервер по инструкции ниже.
 
-Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 17`. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
+Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 18`. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
 
 ## Локальный сервер для обсуждений
 
