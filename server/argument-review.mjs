@@ -94,7 +94,7 @@ const isLoopback = ip => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
 const digest = value => createHash("sha256").update(value).digest()
 
 export function createReviewServer(review, { now = Date.now, timeoutMs = modelTimeout,
-  clientTokens = [], allowLocal = false } = {}) {
+  clientTokens = [], allowLocal = false, downloadApk } = {}) {
   const tokens = clientTokens.map(token => digest(token))
   const polling = new Map()
   const transcriptProofs = new Map()
@@ -113,6 +113,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       response.end(JSON.stringify(body))
     }
 
+    if (downloadApk?.(request, response)) return
     const isPoll = request.method === "GET" && request.url.startsWith(route + "/")
     const isPost = request.method === "POST" && request.url === route
     if (!isPoll && !isPost) return reply(404)
@@ -138,6 +139,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       const count = polling.get(owner) ?? 0
       if (count >= 180) return reply(429)
       polling.set(owner, count + 1)
+      if (request.url === route + "/status") return reply(200, { service: "paradox-v2" })
       const job = jobs.get(request.url.slice(route.length + 1))
       return job?.owner === owner ? reply(job.status, job.body) : reply(404)
     }

@@ -1,0 +1,60 @@
+package com.cultofyoshi.paradox
+
+import android.os.Handler
+import android.os.Looper
+import io.letary.lecodes.LecodesEngine
+import io.letary.lecodes.services.Services
+import okhttp3.*
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Only the authenticated PARADOX route, no redirects and no ambient credentials. */
+internal fun registerParadoxNetwork(engine: LecodesEngine) {
+    val handler = Handler(Looper.getMainLooper())
+    val client = OkHttpClient.Builder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .build()
+    val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36})?")
+    engine.registerService("paradox.online") { _, _ ->
+        Services.Instance(onCall = { call ->
+            val args = call.args
+            val url = args.optString(0)
+            val auth = args.optString(1)
+            val payload = args.optString(2, "")
+            if (call.method != "send" || !address.matches(url) ||
+                !Regex("Bearer [a-f0-9]{48}").matches(auth) ||
+                url.endsWith("/argument-review") != payload.isNotEmpty() ||
+                payload.length > 65536) {
+                call.reject("invalid")
+            } else {
+                val req = Request.Builder().url(url).header("Authorization", auth)
+                if (payload.isNotEmpty()) {
+                    req.header("X-Paradox-Reply-Format", "text")
+                    req.post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                }
+                client.newCall(req.build()).enqueue(object : Callback {
+                    override fun onFailure(c: Call, e: IOException) {
+                        handler.post { call.reject(e.javaClass.simpleName) }
+                    }
+                    override fun onResponse(c: Call, response: Response) {
+                        try {
+                            val result = response.use {
+                                val data = if (it.isSuccessful) it.peekBody(16384L).string() else ""
+                                JSONObject().put("status", it.code).put("data", data).toString()
+                            }
+                            handler.post { call.resolve(result) }
+                        } catch (e: IOException) {
+                            onFailure(c, e)
+                        }
+                    }
+                })
+            }
+        })
+    }
+}

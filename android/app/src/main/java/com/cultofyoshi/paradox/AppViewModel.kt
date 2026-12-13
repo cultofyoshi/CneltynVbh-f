@@ -20,6 +20,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val engine: LecodesEngine = LecodesEngine(application.applicationContext)
 
     init {
+        registerParadoxNetwork(engine)
         // `// preload:` assets (images, fonts) resolve out of app/src/main/assets/ —
         // `lecodes app sync` copies them there flat by name.
         engine.onFetchLocal = { path ->

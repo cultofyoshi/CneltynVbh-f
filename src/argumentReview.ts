@@ -1,3 +1,5 @@
+import { pairedServer, reviewFetch } from "./connection.ts"
+
 export type ReviewInput = {
   question: string
   position?: string
@@ -37,11 +39,15 @@ export function parseQwenReply(value: unknown): QwenReply | null {
 
 export type ReviewResult =
   | { kind: "success"; reply: { text: string } }
-  | { kind: "network" | "limited" | "service" | "unconfigured" | "timeout" | "expired" }
+  | { kind: "network" | "limited" | "service" | "unconfigured" | "timeout" | "expired" | "access" }
 
-const endpoint = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
+const fallback = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
 
 export async function requestArgumentReview(input: ReviewInput, inactive = () => false): Promise<ReviewResult> {
+  const remote = pairedServer()
+  const endpoint = remote?.endpoint ?? fallback
+  const headers: Record<string, string> = {}
+  if (remote) headers.Authorization = "Bearer " + remote.token
   if (!endpoint) return { kind: "unconfigured" }
   let timer: ReturnType<typeof setTimeout>
   let expired = false
@@ -52,26 +58,25 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
     }, 65_000)
   })
   async function send(): Promise<ReviewResult> {
-    let response: Awaited<ReturnType<typeof fetch>>
+    let response: Awaited<ReturnType<typeof reviewFetch>>
     try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", [dialogueReplyHeader]: dialogueReplyFormat },
-        body: JSON.stringify(input),
-      })
+      response = await reviewFetch(endpoint, "POST",
+        { ...headers, "Content-Type": "application/json", [dialogueReplyHeader]: dialogueReplyFormat },
+        JSON.stringify(input))
       if (response.status === 202) {
         const id = response.json()?.id
         if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id)) return { kind: "service" }
         do {
           await new Promise(resolve => setTimeout(resolve, 750))
           if (expired || inactive()) return { kind: "timeout" }
-          response = await fetch(endpoint + "/" + id)
+          response = await reviewFetch(endpoint + "/" + id, "GET", headers)
         } while (response.status === 202)
       }
     } catch {
       return { kind: "network" }
     }
     if (response.status === 0) return { kind: "network" }
+    if (response.status === 401 || response.status === 403) return { kind: "access" }
     if (response.status === 409) return { kind: "expired" }
     if (response.status === 429) return { kind: "limited" }
     if (response.status === 504) return { kind: "timeout" }

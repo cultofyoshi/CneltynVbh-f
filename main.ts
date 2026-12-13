@@ -1,3 +1,4 @@
+import { pairedServer, connectServer, forgetPairing } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
@@ -303,6 +304,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
   }
 
   const errors = {
+    access: "Личный код отклонён. Проверь подключение в разделе «Онлайн».",
     network: "Связь прервалась. Можно повторить запрос или завершить обсуждение.",
     limited: "Слишком много запросов. Попробуй немного позже.",
     expired: "Срок диалога истёк. Начни заново с исходного аргумента. Набранная реплика останется в поле.",
@@ -322,7 +324,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
     heading("Обсуждение с ИИ"),
     UIColumn(() => {
       if (!consent.value) return [
-        caption("На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
+        caption(pairedServer() ? "Условие и реплики диалога пройдут через Cloudflare на подключённый компьютер. История останется на телефоне." : "На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
         textBlock("Вопрос", context.question, "review-question"),
         ...(context.position ? [textBlock("Твоя позиция", context.position, "review-position")] : []),
         textBlock("Твой аргумент", argument, "review-answer"),
@@ -1107,15 +1109,66 @@ function openOnlineQuestions(kind: TimelineQuestion["kind"]) {
   Router.push(searchList(kind === "dilemma" ? "Дилеммы" : "Популярные дилеммы", "online-questions", entries), transition)
 }
 
+function openConnection() {
+  const paired = signal(!!pairedServer())
+  const message = signal("")
+  const busy = signal(false)
+  const input = UIInput().named("pair-code").style({
+    type: "password", placeholder: "Личный код px1-…", placeholderColor: mutedColor,
+    bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1, borderColor: lineColor,
+    fontSize: 17, minHeight: 52, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
+  })
+  let closed = false
+  async function connect() {
+    if (busy.value) return
+    input.blur()
+    const value = input.value.trim()
+    message.value = ""
+    busy.value = true
+    const error = await connectServer(value, () => closed || input.value.trim() !== value)
+    if (closed) return
+    busy.value = false
+    if (value !== input.value.trim()) return
+    if (error) { message.value = error; return }
+    input.value = ""
+    paired.value = true
+    message.value = "Связь с сервером проверена. Теперь можно выбрать дилемму."
+  }
+  Router.push(page("connection", UIColumn(
+    heading("Подключение ИИ"),
+    UIColumn(() => [caption(paired.value ? "Личный код сохранён на устройстве" : "Подключение по коду не настроено")]),
+    body("На компьютере открой PARADOX Онлайн. Считай второй QR-код камерой телефона и вставь полученный текст сюда."),
+    input,
+    caption("Код сохранится на этом телефоне. Не пересылай его другим. После перезапуска туннеля введи новый код."),
+    UIColumn(() => message.value ? [body(message.value).named("connection-message")] : []),
+    UIColumn(() => busy.value ? [caption("Проверяем связь…")] : [
+      action(paired.value ? "Обновить подключение" : "Подключить", "pair-submit", connect, true),
+      ...(paired.value ? [
+        action("Вернуться к вопросам", "pair-done", popScreen),
+        deleteAction("Забыть код", "pair-clear", () => {
+          if (!forgetPairing()) { message.value = "Не удалось удалить код."; return }
+          input.value = ""
+          paired.value = false
+          message.value = "Код удалён. История ответов осталась на телефоне."
+        }),
+      ] : []),
+    ]).style({ gap: 10 }),
+    caption("Текст обсуждения проходит через Cloudflare на твой компьютер. Без кода доступен сервер сборки, в том числе по USB."),
+  ).style({ gap: 14 })).onClose(() => { closed = true }), transition)
+}
+
 function openOnline() {
+  const paired = signal(!!pairedServer())
   Router.push(page("online", UIColumn(
     intro("Онлайн", "Сформулируй свою мысль, обсуди её с ИИ и реши, что изменить в ответе."),
     action(infoCard("Дилеммы", caption("Две позиции и твой аргумент")), "online-dilemmas", () => openOnlineQuestions("dilemma"))
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
     action(infoCard("Популярные дилеммы", caption("Мысленный эксперимент со свободным ответом")), "online-classics", () => openOnlineQuestions("classic"))
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
+    UIColumn(() => [action(infoCard("Подключение ИИ", caption(paired.value
+      ? "Через интернет · код сохранён" : "Ввести код для работы без USB")), "open-connection", openConnection)]),
     caption("ИИ подключается по твоему запросу. Можно пройти весь путь самостоятельно."),
-  ).style({ gap: 14 })), transition)
+  ).style({ gap: 14 })).onOpen(() => { paired.value = !!pairedServer() }), transition)
 }
 
 const homeInk = "#162C2D"
