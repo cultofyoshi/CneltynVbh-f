@@ -1,4 +1,4 @@
-import { pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
+import { redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
@@ -1156,10 +1156,17 @@ function openConnection() {
   const message = signal("")
   const busy = signal(false)
   const input = UIInput().named("pair-code").style({
-    type: "password", placeholder: "Ссылка или личный код", placeholderColor: mutedColor,
+    type: "password", placeholder: "8 цифр, ссылка или личный код", placeholderColor: mutedColor,
     bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1, borderColor: lineColor,
     fontSize: 17, minHeight: 52, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
   })
+  const server = UIInput().named("code-server").style({
+    placeholder: "Имя сервера", placeholderColor: mutedColor, fontSize: 15,
+    bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1,
+    borderColor: lineColor, minHeight: 48, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
+  })
+  server.value = (globalThis as {__paradoxPairHost?: string}).__paradoxPairHost ||
+    pairedServer()?.endpoint.split("/")[2].split(".")[0] || ""
   let closed = false
   async function invitePhone() {
     if (busy.value) return
@@ -1176,10 +1183,15 @@ function openConnection() {
     const value = input.value.trim()
     message.value = ""
     busy.value = true
-    const error = await (parseInvitation(value) ? acceptInvitation : connectServer)(value, () => closed || input.value.trim() !== value)
+    server.blur()
+    const host = server.value
+    const inactive = () => closed || input.value.trim() !== value || host !== server.value
+    const error = /^[0-9]*$/.test(value)
+      ? await redeemCode(host,value,inactive)
+      : await (parseInvitation(value) ? acceptInvitation : connectServer)(value,inactive)
     if (closed) return
     busy.value = false
-    if (value !== input.value.trim()) return
+    if (inactive()) return
     if (error) { message.value = error; return }
     input.value = ""
     paired.value = true
@@ -1188,12 +1200,7 @@ function openConnection() {
   Router.push(page("connection", UIColumn(
     heading("Подключение ИИ"),
     UIColumn(() => [caption(paired.value ? "Личный код сохранён на устройстве" : "Подключение по коду не настроено")]),
-    UIColumn(() => paired.value ? [
-      action("Подключить другой телефон", "invite-phone", invitePhone, true),
-      caption("Отсканируй QR на втором телефоне или отправь себе одноразовую ссылку. Она действует 10 минут."),
-    ] : [
-      body("Открой ссылку с подключённого телефона или вставь её ниже."),
-    ]).style({gap:8}),
+    body("На компьютере открой http://127.0.0.1:18767/token и введи сюда 8 цифр."),
     input,
     caption("Подключение сохранится на этом устройстве."),
     UIColumn(() => message.value ? [body(message.value).named("connection-message")] : []),
@@ -1209,6 +1216,9 @@ function openConnection() {
         }),
       ] : []),
     ]).style({ gap: 10 }),
+    caption("Имя сервера для входа по цифрам. Измени, если на странице указано другое."),
+    server,
+    UIColumn(() => paired.value ? [action("Подключить другой телефон", "invite-phone", invitePhone)] : []),
     action("Другие способы подключения", "request-access", () => {
       if (busy.value) return
       input.blur()

@@ -138,6 +138,23 @@ function savePairing(code: string) {
     return ""
 }
 
+export async function redeemCode(rawHost: string, value: string, inactive: () => boolean) {
+  const host = serverName(rawHost)
+  if (!host) return "Введи имя сервера со страницы с кодом."
+  if (!/^[0-9]{8}$/.test(value)) return "Введи восемь цифр со страницы на компьютере."
+  try {
+    const response = await reviewFetch("https://" + host + ".trycloudflare.com/pair/redeem",
+      "POST", { Authorization: "Bearer " + value }, "{}")
+    if (response.status === 401) return "Неверный код. Проверь цифры."
+    if (response.status === 410) return "Код больше не действует. Получи новый на компьютере."
+    if (response.status !== 200) return "Проверь имя сервера и подключение к интернету."
+    const {secret} = await response.json()
+    if (typeof secret !== "string" || !/^[a-f0-9]{48}$/.test(secret)) return "Сервер не подтвердил доступ."
+    if (inactive()) return ""
+    return savePairing("px1-" + host + "." + secret)
+  } catch { return "Проверь интернет и имя сервера на странице с кодом." }
+}
+
 export async function connectServer(code: string, inactive: () => boolean) {
   const target = parsePairing(code)
   if (!target) return "Скопируй весь личный код из второго QR. Он начинается с px1-."
