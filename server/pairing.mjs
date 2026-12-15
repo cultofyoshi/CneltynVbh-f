@@ -3,6 +3,10 @@ import { createServer } from "node:http"
 
 export function pairingService(secret, now = Date.now) {
   let shortCode, host = ""
+  function issueCode() {
+    shortCode={value:String(randomInt(10000000,100000000)),until:now()+300000,left:5}
+    return {code:shortCode.value}
+  }
   const tickets = new Map()
   const csrf = randomBytes(32).toString("hex")
   let reset = now() + 60000, starts = 0, claims = 0
@@ -11,7 +15,7 @@ export function pairingService(secret, now = Date.now) {
     if (now() >= reset) { starts = claims = 0; reset = now() + 60000 }
   }
   function handle(req, res) {
-    if (req.url !== "/pair/redeem" && req.url !== "/pair/invite" && req.url !== "/pair/start" && req.url !== "/pair/claim") return false
+    if (req.url !== "/pair/code" && req.url !== "/pair/redeem" && req.url !== "/pair/invite" && req.url !== "/pair/start" && req.url !== "/pair/claim") return false
     const reply = (status, data = {}) => {
       res.writeHead(status, {"Content-Type":"application/json","Cache-Control":"no-store"})
       res.end(JSON.stringify(data))
@@ -29,10 +33,11 @@ export function pairingService(secret, now = Date.now) {
       shortCode = undefined
       return reply(200,{secret})
     }
-    if (req.url === "/pair/invite") {
+    if (req.url === "/pair/invite" || req.url === "/pair/code") {
       const expected = Buffer.from("Bearer " + secret)
       const supplied = Buffer.from(req.headers.authorization || "")
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return reply(401)
+      if (req.url === "/pair/code") return reply(200,issueCode())
       if ([...tickets.values()].filter(t=>t.invite).length >= 12) return reply(429)
       const id = randomBytes(32).toString("hex")
       tickets.set(id, { invite:true, approved:true, until:now()+600000 })
@@ -102,9 +107,8 @@ issue()
       return
     }
     if(req.url==="/token" && req.method==="POST" && host && req.headers["x-paradox-csrf"]===csrf){
-      shortCode={value:String(randomInt(10000000,100000000)),until:now()+300000,left:5}
       res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"})
-      return res.end(JSON.stringify({code:shortCode.value}))
+      return res.end(JSON.stringify(issueCode()))
     }
     if(req.url!=="/approve" || req.method!=="POST") return done(403,"Доступ закрыт.")
     let raw = ""

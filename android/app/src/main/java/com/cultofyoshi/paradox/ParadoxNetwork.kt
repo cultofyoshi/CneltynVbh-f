@@ -21,7 +21,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
     val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36})?")
-    val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim|invite|redeem)")
+    val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim|invite|redeem|code)")
     engine.registerService("paradox.online") { _, _ ->
         Services.Instance(onCall = { call ->
             val args = call.args
@@ -32,7 +32,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
                 when {
                     url.endsWith("/start") -> auth.isEmpty()
                     url.endsWith("/redeem") -> Regex("Bearer [0-9]{8}").matches(auth)
-                    url.endsWith("/invite") -> Regex("Bearer [a-f0-9]{48}").matches(auth)
+                    url.endsWith("/invite") || url.endsWith("/code") -> Regex("Bearer [a-f0-9]{48}").matches(auth)
                     else -> Regex("Bearer [a-f0-9]{64}").matches(auth)
                 }
             if (call.method != "send" || (!isPair && (!address.matches(url) ||

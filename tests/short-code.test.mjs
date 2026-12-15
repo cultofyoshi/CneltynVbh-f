@@ -5,7 +5,7 @@ import {once} from "node:events"
 import {randomBytes} from "node:crypto"
 import {pairingService} from "../server/pairing.mjs"
 
-test("Only local issuer can mint a short code, with expiry, replacement, attempt cap and single use",async t=>{
+test("Local issuer and authorised phone can mint a short code, with expiry, replacement, attempt cap and single use",async t=>{
   let time=0
   const secret=randomBytes(24).toString("hex")
   const p=pairingService(secret,()=>time)
@@ -30,6 +30,15 @@ test("Only local issuer can mint a short code, with expiry, replacement, attempt
   assert.equal((await fetch(route(api)+"/token")).status,404)
   assert.equal(await issue("bad"),403)
   assert.equal(await issue(p.csrf,"example.org"),403)
+  const mobile=key=>fetch(route(api)+"/pair/code",{method:"POST",headers:key?{authorization:"Bearer "+key}:{}})
+  assert.equal((await mobile()).status,401)
+  assert.equal((await mobile(randomBytes(24).toString("hex"))).status,401)
+  const result=await mobile(secret)
+  assert.equal(result.headers.get("cache-control"),"no-store")
+  const {code}=await result.json()
+  assert.match(code,/^[0-9]{8}$/)
+  assert.deepEqual(await (await use(code)).json(),{secret})
+  assert.equal((await use(code)).status,410)
   const first=await issue()
   assert.match(first,/^[0-9]{8}$/)
   const next=await issue()

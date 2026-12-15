@@ -20,6 +20,24 @@ export function parseInvitation(value: string) {
   return host ? {host, ticket:match[3]} : null
 }
 
+export async function showMobileCode(inactive: () => boolean) {
+  const current = pairedServer()
+  const retry = "Подтверди доступ через «Другие способы подключения» или введи код с компьютера."
+  if (!current) return retry
+  try {
+    const origin = current.endpoint.split("/v2/")[0]
+    const response = await reviewFetch(origin + "/pair/code", "POST", {Authorization:"Bearer " + current.token}, "{}")
+    if (response.status !== 200) return retry
+    const {code} = await response.json()
+    if (typeof code !== "string" || !/^[0-9]{8}$/.test(code)) return retry
+    if (inactive()) return ""
+    const dialog = Service("paradox.connectionPage")
+    try { await dialog.call("code",code) }
+    finally { dialog.close() }
+    return ""
+  } catch { return "Проверь интернет. Если адрес сервера изменился, подтверди доступ заново." }
+}
+
 export async function makeInvitation(inactive: () => boolean) {
   const current = pairedServer()
   if (!current) return "Сначала подключи этот телефон."

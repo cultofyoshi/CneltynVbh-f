@@ -1,4 +1,4 @@
-import { redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
+import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
@@ -1200,7 +1200,29 @@ function openConnection() {
   Router.push(page("connection", UIColumn(
     heading("Подключение ИИ"),
     UIColumn(() => [caption(paired.value ? "Личный код сохранён на устройстве" : "Подключение по коду не настроено")]),
-    body("На компьютере открой http://127.0.0.1:18767/token и введи сюда 8 цифр."),
+    UIColumn(() => paired.value ? [
+      action("Получить код на телефоне", "mobile-code", async () => {
+        if (busy.value) return
+        input.blur()
+        server.blur()
+        busy.value = true
+        const error = await showMobileCode(() => closed)
+        busy.value = false
+        if (!closed) {
+          if (!error) server.value = pairedServer()?.endpoint.split("/")[2].split(".")[0] || server.value
+          message.value = error
+        }
+      }, true),
+      caption("Код понадобится только для повторного подключения."),
+    ] : [
+      action("Подтвердить первый вход", "first-access", () => {
+        if (busy.value) return
+        input.blur()
+        server.blur()
+        openPairRequest(() => { paired.value = true; input.value = ""; message.value = "Доступ подтверждён." })
+      }, true),
+      caption("Или введи код со страницы http://127.0.0.1:18767/token на компьютере."),
+    ]).style({gap:8}),
     input,
     caption("Подключение сохранится на этом устройстве."),
     UIColumn(() => message.value ? [body(message.value).named("connection-message")] : []),
@@ -1216,7 +1238,7 @@ function openConnection() {
         }),
       ] : []),
     ]).style({ gap: 10 }),
-    caption("Имя сервера для входа по цифрам. Измени, если на странице указано другое."),
+    caption("Имя сервера для входа по цифрам. После смены адреса открой на ПК http://127.0.0.1:18767/token"),
     server,
     UIColumn(() => paired.value ? [action("Подключить другой телефон", "invite-phone", invitePhone)] : []),
     action("Другие способы подключения", "request-access", () => {

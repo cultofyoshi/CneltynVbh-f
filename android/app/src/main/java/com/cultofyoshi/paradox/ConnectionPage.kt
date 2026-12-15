@@ -25,8 +25,9 @@ private fun qrSvg(code: String): String {
     }
 }
 
-internal fun showConnectionPage(activity: Activity, code: String, invite: Boolean) {
-    if (invite) require(Regex("""https://[a-z0-9-]{1,63}\.trycloudflare\.com/join#[a-f0-9]{64}""").matches(code))
+internal fun showConnectionPage(activity: Activity, code: String, invite: Boolean, short: Boolean) {
+    if (short) require(Regex("[0-9]{8}").matches(code))
+    else if (invite) require(Regex("""https://[a-z0-9-]{1,63}\.trycloudflare\.com/join#[a-f0-9]{64}""").matches(code))
     else require(code.isEmpty() || Regex("px1-[a-z0-9][a-z0-9-]{0,62}\\.[a-f0-9]{48}").matches(code))
     val dialog = Dialog(activity)
     dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -81,6 +82,10 @@ internal fun showConnectionPage(activity: Activity, code: String, invite: Boolea
         }
         if (invite) """<h1>Второй телефон</h1><p>Сканируй QR на втором устройстве или отправь ссылку себе. В браузере нажми «Открыть PARADOX».</p>
         ${qrSvg(code)}<p class='note'>Одно подключение за 10 минут. Отправляй ссылку только на своё устройство.</p>"""
+        else if (short) """<h1>Код подключения ИИ</h1>
+        <div style="font:bold 10vw monospace;letter-spacing:.04em;margin:24px 0">$code</div>
+        <p>Скопируй код, вернись к подключению и вставь его в поле для восьми цифр.</p>
+        <p class="note">Код действует 5 минут и только один раз. Новый код заменяет предыдущий. Не передавай его другим людям.</p>"""
         else """<h1>Личный код</h1>
         <p>Считай QR камерой второго телефона и скопируй текст в «Подключение ИИ».</p>
         ${qrSvg(code)}
@@ -91,6 +96,7 @@ internal fun showConnectionPage(activity: Activity, code: String, invite: Boolea
     dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     dialog.setOnDismissListener { content.removeView(page); page.destroy() }
     dialog.show()
+    if (short) page.postDelayed({ if (dialog.isShowing) dialog.dismiss() }, 300000L)
     dialog.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.94).toInt(),
         (activity.resources.displayMetrics.heightPixels * 0.82).toInt())
     page.loadDataWithBaseURL(null, """<!doctype html><html lang="ru"><head>
