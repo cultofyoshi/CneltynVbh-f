@@ -19,8 +19,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val engine: LecodesEngine = LecodesEngine(application.applicationContext)
 
+    private var screen = java.lang.ref.WeakReference<Activity>(null)
+
     init {
         registerParadoxNetwork(engine)
+        engine.registerService("paradox.connectionPage") { _, _ ->
+            io.letary.lecodes.services.Services.Instance(onCall = { call ->
+                val code = call.args.optString(0)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val activity = screen.get()
+                    if (activity == null || activity.isFinishing || activity.isDestroyed || call.method != "open") {
+                        call.reject("unavailable")
+                    } else {
+                        try {
+                            showConnectionPage(activity, code)
+                            call.resolve(true)
+                        } catch (_: Exception) { call.reject("unavailable") }
+                    }
+                }
+            })
+        }
         // `// preload:` assets (images, fonts) resolve out of app/src/main/assets/ —
         // `lecodes app sync` copies them there flat by name.
         engine.onFetchLocal = { path ->
@@ -35,10 +53,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var isCreated = false
     fun onActivityCreate(activity: Activity) {
+        screen = java.lang.ref.WeakReference(activity)
         engine.attach(activity)
         if (!isCreated) {
             val code = getApplication<Application>().assets.open("app.js").bufferedReader().use { it.readText() }
-            engine.run("globalThis.__paradoxReviewUrl = " + JSONObject.quote(BuildConfig.REVIEW_URL) + ";\n" + code)
+            engine.run("globalThis.__paradoxPairHost = " + JSONObject.quote(BuildConfig.PAIR_HOST) + ";\n" +
+                "globalThis.__paradoxReviewUrl = " + JSONObject.quote(BuildConfig.REVIEW_URL) + ";\n" + code)
             isCreated = true
         }
     }

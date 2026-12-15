@@ -1,4 +1,4 @@
-import { pairedServer, connectServer, forgetPairing } from "./src/connection"
+import { pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
@@ -1109,6 +1109,48 @@ function openOnlineQuestions(kind: TimelineQuestion["kind"]) {
   Router.push(searchList(kind === "dilemma" ? "Дилеммы" : "Популярные дилеммы", "online-questions", entries), transition)
 }
 
+function openPairRequest(onPaired: () => void) {
+  const pin = signal("")
+  const waiting = signal(false)
+  const notice = signal("")
+  let generation = 0
+  const server = UIInput().named("server-name").style({
+    type: "url", placeholder: "Имя сервера", placeholderColor: mutedColor,
+    bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1, borderColor: lineColor,
+    fontSize: 16, minHeight: 50, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
+  })
+  server.value = (globalThis as {__paradoxPairHost?: string}).__paradoxPairHost ?? ""
+  async function begin() {
+    if (waiting.value) return
+    server.blur()
+    const host = server.value
+    const run = ++generation
+    notice.value = ""
+    waiting.value = true
+    const error = await requestPairing(host, value => { pin.value = value }, () => generation !== run)
+    if (generation !== run) return
+    waiting.value = false
+    pin.value = ""
+    if (error) { notice.value = error; return }
+    onPaired()
+    popScreen()
+  }
+  Router.push(page("pair-request", UIColumn(
+    heading("Доступ с компьютера"),
+    UIColumn(() => waiting.value ? (pin.value ? [
+      caption("Код подтверждения"),
+      heading(pin.value).named("pair-pin").style({ fontSize: 38, letterSpacing: 4, lineHeight: 48, color: accentText }),
+      body("На компьютере открой PARADOX Online. Введи эти цифры и нажми «Подтвердить доступ»."),
+      caption("Код действует три минуты. Оставь этот экран открытым до подтверждения."),
+    ] : [body("Получаем код…")]) : [
+      body("Сверь имя сервера с окном PARADOX Online на компьютере. После перезапуска туннеля оно меняется."),
+      server,
+      ...(notice.value ? [validationText(notice.value)] : []),
+      action("Получить 6 цифр", "request-pin", begin, true),
+    ]).style({gap:14}),
+  ).style({gap:16})).onClose(() => { generation++ }),transition)
+}
+
 function openConnection() {
   const paired = signal(!!pairedServer())
   const message = signal("")
@@ -1137,7 +1179,26 @@ function openConnection() {
   Router.push(page("connection", UIColumn(
     heading("Подключение ИИ"),
     UIColumn(() => [caption(paired.value ? "Личный код сохранён на устройстве" : "Подключение по коду не настроено")]),
-    body("На компьютере открой PARADOX Онлайн. Считай второй QR-код камерой телефона и вставь полученный текст сюда."),
+    action("Запросить доступ", "request-access", () => {
+      if (busy.value) return
+      input.blur()
+      openPairRequest(() => {
+        paired.value = true
+        input.value = ""
+        message.value = "Компьютер подтвердил подключение. Код сохранён."
+      })
+    }),
+    ...(typeof Service !== "undefined" && Service.isSupported("paradox.connectionPage") ? [
+      action("Страница с кодом", "open-pairing-page", async () => {
+        if (busy.value) return
+        input.blur()
+        try { await openPairingPage() }
+        catch { message.value = "Не удалось открыть страницу. Проверь Android System WebView." }
+      }, true),
+    ] : []),
+    UIColumn(() => [caption(paired.value
+      ? "Открой страницу, чтобы скопировать код или показать QR другому телефону."
+      : "Запроси доступ с подтверждением на ПК или вставь готовый код ниже.")]),
     input,
     caption("Код сохранится на этом телефоне. Не пересылай его другим. После перезапуска туннеля введи новый код."),
     UIColumn(() => message.value ? [body(message.value).named("connection-message")] : []),
@@ -1154,7 +1215,7 @@ function openConnection() {
       ] : []),
     ]).style({ gap: 10 }),
     caption("Текст обсуждения проходит через Cloudflare на твой компьютер. Без кода доступен сервер сборки, в том числе по USB."),
-  ).style({ gap: 14 })).onClose(() => { closed = true }), transition)
+  ).style({ gap: 14 })).onOpen(() => { closed = false }).onClose(() => { closed = true }), transition)
 }
 
 function openOnline() {

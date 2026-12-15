@@ -16,6 +16,8 @@ val keystoreProps = Properties().apply {
 }
 fun signing(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 
+val pairHost = System.getenv("PARADOX_PAIR_HOST").orEmpty()
+require(pairHost.matches(Regex("[a-z0-9-]{0,63}")))
 val reviewUrl = System.getenv("PARADOX_REVIEW_URL").orEmpty()
 require(reviewUrl.isEmpty() || reviewUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v2/argument-review"))) {
     "PARADOX_REVIEW_URL must be an HTTPS URL ending in /v2/argument-review"
@@ -29,11 +31,12 @@ android {
         applicationId = "com.cultofyoshi.paradox"
         minSdk = 23
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.3.0"
+        versionCode = 20
+        versionName = "1.3.1"
         // The LeCodes SDK ships arm64-v8a + armeabi-v7a natives. A transitive dependency adds a
         // lone x86_64 library, which would make the package claim an ABI the engine can't load on.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        buildConfigField("String", "PAIR_HOST", "\"$pairHost\"")
         buildConfigField("String", "REVIEW_URL", "\"$reviewUrl\"")
     }
 
@@ -78,5 +81,6 @@ kotlin {
 
 dependencies {
     implementation(project(":lecodes-runtime"))
+    implementation("com.google.zxing:core:3.5.3")
     // App-local native code deps go here — this file is yours after init.
 }

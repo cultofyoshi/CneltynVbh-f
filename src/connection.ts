@@ -1,11 +1,58 @@
 let service: Service | undefined
 export async function reviewFetch(url: string, method: "POST" | "GET", headers: Record<string,string>, body?: string) {
-  if (headers.Authorization && typeof Service !== "undefined" && Service.isSupported("paradox.online")) {
+  if ((headers.Authorization || url.endsWith("/pair/start")) && typeof Service !== "undefined" && Service.isSupported("paradox.online")) {
     service ??= Service("paradox.online")
-    const result = JSON.parse(await service.call("send", url, headers.Authorization, body ?? ""))
+    const result = JSON.parse(await service.call("send", url, headers.Authorization ?? "", body ?? ""))
     return { status: result.status as number, json: () => JSON.parse(result.data) }
   }
   return fetch(url, { method, headers, ...(body ? { body } : {}) })
+}
+
+export function serverName(raw: string) {
+  const name = raw.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\.trycloudflare\.com\/?$/, "")
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ? name : ""
+}
+
+export async function requestPairing(value: string, show: (pin:string)=>void, cancelled:()=>boolean) {
+  const host = serverName(value)
+  if (!host) return "Введи имя сервера со страницы PARADOX Online на компьютере."
+  const path = "https://" + host + ".trycloudflare.com/pair/"
+  const retry = "Проверь интернет и имя сервера в окне PARADOX Online на компьютере."
+  try {
+    const start = await reviewFetch(path + "start", "POST", {}, "{}")
+    if (cancelled()) return ""
+    if (start.status === 429) return "Слишком много попыток. Попробуй через минуту."
+    if (start.status !== 200) return retry + " (" + start.status + ")"
+    const {id, pin} = await start.json()
+    if (!/^[a-f0-9]{64}$/.test(id) || !/^[0-9]{6}$/.test(pin)) return retry
+    show(pin)
+    const expires = Date.now() + 180000
+    let misses = 0
+    while (!cancelled() && Date.now() < expires) {
+      await new Promise(resolve => setTimeout(resolve, 2500))
+      if (cancelled()) return ""
+      let response: Awaited<ReturnType<typeof reviewFetch>>
+      try {
+        response = await reviewFetch(path + "claim","POST",{Authorization:"Bearer " + id},"{}")
+      } catch (error) {
+        if (++misses < 4) continue
+        throw error
+      }
+      if (response.status >= 500 && ++misses < 4) continue
+      if (response.status === 202) misses = 0
+      if (cancelled()) return ""
+      if (response.status === 202) continue
+      if (response.status === 410) break
+      if (response.status !== 200) return retry + " (" + response.status + ")"
+      const {secret} = await response.json()
+      if (!/^[a-f0-9]{48}$/.test(secret)) return retry + " (формат кода)"
+      return await connectServer("px1-" + host + "." + secret, cancelled)
+    }
+    return "Три минуты истекли. Запроси новый код."
+  } catch (error) {
+    const reason = String(error).match(/SSLHandshakeException|UnknownHostException|SocketTimeoutException|ConnectException|SocketException|ProtocolException|InterruptedIOException|invalid|SyntaxError|TypeError|IOException/)
+    return retry + (reason ? " (" + reason[0] + ")" : " (сеть)")
+  }
 }
 
 const key = "paradox.remote.v1"
@@ -25,6 +72,14 @@ export function pairedServer() {
   } catch {
     return null
   }
+}
+
+export async function openPairingPage() {
+  const page = Service("paradox.connectionPage")
+  try {
+    const saved = localStorage.getItem(key) ?? ""
+    await page.call("open", parsePairing(saved) ? saved.trim() : "")
+  } finally { page.close() }
 }
 
 export function forgetPairing() {

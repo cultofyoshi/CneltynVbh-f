@@ -21,28 +21,34 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
     val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36})?")
+    val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim)")
     engine.registerService("paradox.online") { _, _ ->
         Services.Instance(onCall = { call ->
             val args = call.args
             val url = args.optString(0)
             val auth = args.optString(1)
             val payload = args.optString(2, "")
-            if (call.method != "send" || !address.matches(url) ||
+            val isPair = pairing.matches(url) && payload == "{}" &&
+                (if (url.endsWith("/start")) auth.isEmpty() else Regex("Bearer [a-f0-9]{64}").matches(auth))
+            if (call.method != "send" || (!isPair && (!address.matches(url) ||
                 !Regex("Bearer [a-f0-9]{48}").matches(auth) ||
                 url.endsWith("/argument-review") != payload.isNotEmpty() ||
-                payload.length > 65536) {
+                payload.length > 65536))) {
                 call.reject("invalid")
             } else {
-                val req = Request.Builder().url(url).header("Authorization", auth)
+                val req = Request.Builder().url(url)
+                if (auth.isNotEmpty()) req.header("Authorization", auth)
                 if (payload.isNotEmpty()) {
                     req.header("X-Paradox-Reply-Format", "text")
                     req.post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 }
                 client.newCall(req.build()).enqueue(object : Callback {
                     override fun onFailure(c: Call, e: IOException) {
+                        if (BuildConfig.DEBUG && isPair) android.util.Log.d("PairStatus", e.javaClass.simpleName)
                         handler.post { call.reject(e.javaClass.simpleName) }
                     }
                     override fun onResponse(c: Call, response: Response) {
+                        if (BuildConfig.DEBUG && isPair) android.util.Log.d("PairStatus", "Pair HTTP " + response.code)
                         try {
                             val result = response.use {
                                 val data = if (it.isSuccessful) it.peekBody(16384L).string() else ""
