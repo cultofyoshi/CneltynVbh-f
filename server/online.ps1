@@ -1,4 +1,4 @@
-﻿param([switch]$StopOnline)
+﻿param([switch]$StopOnline, [switch]$ShowPage)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $dir=Join-Path $env:LOCALAPPDATA 'ParadoxOnline'
@@ -27,4 +27,4 @@ if($port) {
   }
   if (!(Test-Path $page) -or (Get-Item $page).LastWriteTime -le $start){throw 'Tunnel startup timed out.'}
 }
-Invoke-Item -LiteralPath $page
+if ($ShowPage) { Invoke-Item -LiteralPath $page }

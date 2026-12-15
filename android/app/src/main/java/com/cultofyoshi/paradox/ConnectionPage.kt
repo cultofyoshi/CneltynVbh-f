@@ -25,8 +25,9 @@ private fun qrSvg(code: String): String {
     }
 }
 
-internal fun showConnectionPage(activity: Activity, code: String) {
-    require(code.isEmpty() || Regex("px1-[a-z0-9][a-z0-9-]{0,62}\\.[a-f0-9]{48}").matches(code))
+internal fun showConnectionPage(activity: Activity, code: String, invite: Boolean) {
+    if (invite) require(Regex("""https://[a-z0-9-]{1,63}\.trycloudflare\.com/join#[a-f0-9]{64}""").matches(code))
+    else require(code.isEmpty() || Regex("px1-[a-z0-9][a-z0-9-]{0,62}\\.[a-f0-9]{48}").matches(code))
     val dialog = Dialog(activity)
     dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val color = Color.rgb(24,88,76)
@@ -63,15 +64,24 @@ internal fun showConnectionPage(activity: Activity, code: String) {
         <p>Считай его камерой, скопируй текст целиком и вставь в поле «Личный код» на предыдущем экране.</p>
         <p>Если другой телефон уже подключён, открой на нём «Онлайн» → «Подключение ИИ» → «Страница с кодом».</p>"""
     } else {
-        button("Скопировать код", true) { b ->
+        if (invite) button("Поделиться ссылкой", true) {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_TEXT, code)
+            }
+            activity.startActivity(android.content.Intent.createChooser(send, "Приглашение PARADOX"))
+        }
+        button(if (invite) "Скопировать ссылку" else "Скопировать код", !invite) { b ->
             val clip = ClipData.newPlainText("PARADOX", code)
             if (android.os.Build.VERSION.SDK_INT >= 24) {
                 clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
             }
             (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-            b.text = "Код скопирован"
+            b.text = if (invite) "Ссылка скопирована" else "Код скопирован"
         }
-        """<h1>Личный код</h1>
+        if (invite) """<h1>Второй телефон</h1><p>Сканируй QR на втором устройстве или отправь ссылку себе. В браузере нажми «Открыть PARADOX».</p>
+        ${qrSvg(code)}<p class='note'>Одно подключение за 10 минут. Отправляй ссылку только на своё устройство.</p>"""
+        else """<h1>Личный код</h1>
         <p>Считай QR камерой второго телефона и скопируй текст в «Подключение ИИ».</p>
         ${qrSvg(code)}
         <code>$code</code><p class='note'>Код даёт доступ к твоему ИИ. После перезапуска туннеля обнови его с компьютера.</p>"""

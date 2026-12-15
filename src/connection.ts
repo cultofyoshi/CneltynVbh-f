@@ -13,6 +13,47 @@ export function serverName(raw: string) {
   return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ? name : ""
 }
 
+export function parseInvitation(value: string) {
+  const match = /^(?:https:\/\/([a-z0-9-]+)\.trycloudflare\.com\/join#|paradoxai:\/\/join\/([a-z0-9-]+)\/)([a-f0-9]{64})$/.exec(value.trim())
+  if (!match) return null
+  const host = serverName(match[1] || match[2])
+  return host ? {host, ticket:match[3]} : null
+}
+
+export async function makeInvitation(inactive: () => boolean) {
+  const current = pairedServer()
+  if (!current) return "Сначала подключи этот телефон."
+  const origin = current.endpoint.split("/v2/")[0]
+  try {
+    const response = await reviewFetch(origin + "/pair/invite","POST",{Authorization:"Bearer " + current.token},"{}")
+    if (response.status === 429) return "Слишком много приглашений. Подожди 10 минут."
+    if (response.status !== 200) return "Проверь подключение к серверу версии 1.4 или новее."
+    const {id} = await response.json()
+    if (!/^[a-f0-9]{64}$/.test(id)) return "Не удалось создать приглашение."
+    if (inactive()) return ""
+    const dialog = Service("paradox.connectionPage")
+    try { await dialog.call("invite",origin + "/join#" + id) }
+    finally { dialog.close() }
+    return ""
+  } catch { return "Проверь сеть и доступность компьютера." }
+}
+
+export async function acceptInvitation(value: string, inactive: () => boolean) {
+  const invite = parseInvitation(value)
+  if (!invite) return "Проверь ссылку приглашения."
+  const path = "https://" + invite.host + ".trycloudflare.com/pair/claim"
+  try {
+    const result = await reviewFetch(path, "POST", {Authorization:"Bearer " + invite.ticket},"{}")
+    if (inactive()) return ""
+    if (result.status === 410) return "Ссылка уже использована или устарела. Создай новую на первом телефоне."
+    if (result.status !== 200) return "Приглашение недоступно. Запроси новую ссылку."
+    const {secret} = await result.json()
+    if (!/^[a-f0-9]{48}$/.test(secret)) return "Сервер не подтвердил доступ."
+    const code = "px1-" + invite.host + "." + secret
+    return savePairing(code)
+  } catch { return "Нет связи с сервером. Проверь интернет и попробуй снова." }
+}
+
 export async function requestPairing(value: string, show: (pin:string)=>void, cancelled:()=>boolean) {
   const host = serverName(value)
   if (!host) return "Введи имя сервера со страницы PARADOX Online на компьютере."
@@ -89,6 +130,14 @@ export function forgetPairing() {
   } catch { return false }
 }
 
+function savePairing(code: string) {
+    try {
+      localStorage.setItem(key, code.trim())
+      if (localStorage.getItem(key) !== code.trim()) return "Не удалось сохранить подключение."
+    } catch { return "На устройстве не удалось сохранить код." }
+    return ""
+}
+
 export async function connectServer(code: string, inactive: () => boolean) {
   const target = parsePairing(code)
   if (!target) return "Скопируй весь личный код из второго QR. Он начинается с px1-."
@@ -103,11 +152,7 @@ export async function connectServer(code: string, inactive: () => boolean) {
     if (response?.status !== 200 || (await response.json())?.service !== "paradox-v2")
       return "Нет связи. Проверь интернет, компьютер и актуальность кода."
     if (inactive()) return ""
-    try {
-      localStorage.setItem(key, code.trim())
-      if (localStorage.getItem(key) !== code.trim()) return "Не удалось сохранить подключение."
-    } catch { return "На устройстве не удалось сохранить код." }
-    return ""
+    return savePairing(code)
   } catch (error) {
     const reason = String(error).match(/SSLHandshakeException|UnknownHostException|SocketTimeoutException|ConnectException|SocketException|ProtocolException|InterruptedIOException/)
     if (reason) return "Не удалось связаться с сервером. Проверь сеть и попробуй снова. Код ошибки " + reason[0]

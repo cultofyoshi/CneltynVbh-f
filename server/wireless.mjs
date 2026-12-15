@@ -1,3 +1,4 @@
+import { invitePage } from "./invite-page.mjs"
 import { pairingService } from "./pairing.mjs"
 import { createReviewServer, ollamaReview } from "./argument-review.mjs"
 import { randomBytes } from "node:crypto"
@@ -12,7 +13,7 @@ import { fileURLToPath } from "node:url"
 const root = fileURLToPath(new URL("../", import.meta.url))
 const dir = join(process.env.LOCALAPPDATA || homedir(), "ParadoxOnline")
 const exe = join(dir, "cloudflared.exe")
-const apk = resolve(root, "dist/paradox-1.3.1-20-debug.apk")
+const apk = resolve(root, "dist/paradox-1.4.0-21-debug.apk")
 const download = "/" + randomBytes(20).toString("hex") + "/PARADOX.apk"
 const secret = randomBytes(24).toString("hex")
 const pairing = pairingService(secret)
@@ -41,7 +42,7 @@ function render(host) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action http://127.0.0.1:18767">
 <title>PARADOX · Подключение</title><style>
 *{box-sizing:border-box}body{font:17px/1.5 system-ui;color:#183d37;background:#edf5f2;max-width:980px;margin:5vh auto;padding:0 24px}header{font-weight:750;letter-spacing:3px}h1{line-height:1.15}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}article{background:white;border-radius:20px;padding:20px}h2{font-size:21px;margin:0}svg{display:block;width:min(100%,290px);margin:auto}a{color:#196357}code{display:block;font:15px monospace;overflow-wrap:anywhere;user-select:all;padding:10px;background:#eff7f4}small{display:block;margin:20px 0}
-</style><header>PARADOX / 1.3.1</header><h1>Подключи телефон к ИИ</h1>
+</style><header>PARADOX / 1.4.0</header><h1>Подключи телефон к ИИ</h1>
 <article style="margin-bottom:18px"><h2>Подтвердить телефон</h2>
 <p>В приложении открой «Онлайн» → «Подключение ИИ» → «Запросить доступ». Имя сервера на случай смены адреса — <strong>${host}</strong>.</p>
 <form action="http://127.0.0.1:18767/approve" method="post" target="_blank" rel="noopener noreferrer">
@@ -49,7 +50,7 @@ function render(host) {
 <button style="font:inherit;background:#18584c;color:white;border:0;border-radius:10px;padding:14px">Подтвердить доступ</button></form>
 <small>Вводи цифры только со своего устройства. Запрос действует три минуты. Можно также использовать QR ниже.</small></article>
 <main><article><h2>1. Установи приложение</h2><p>Открой ссылку камерой Android и установи APK поверх предыдущей версии.</p>
-${qr(link)}<a href="${link}" rel="noreferrer">Скачать PARADOX 1.3.1</a></article>
+${qr(link)}<a href="${link}" rel="noreferrer">Скачать PARADOX 1.4.0</a></article>
 <article><h2>2. Скопируй личный код</h2><p>Считай QR как текст и скопируй целиком. В PARADOX открой «Онлайн» → «Подключение ИИ», вставь код и нажми «Подключить».</p>
 ${qr(code)}<code>${code}</code></article></main>
 <small>Не публикуй эту страницу или код. Доступ действует, пока работает туннель. После перезапуска открой эту страницу заново и обнови код в приложении. Компьютер с Ollama должен оставаться включённым. Сообщения проходят через Cloudflare.</small></html>`, {mode:0o600})
@@ -58,9 +59,10 @@ ${qr(code)}<code>${code}</code></article></main>
 const tags = await fetch("http://127.0.0.1:11434/api/tags", { signal: AbortSignal.timeout(6000) }).then(r => r.json())
 if (!tags.models.some(m => m.name === model)) throw Error("Install Ollama model " + model)
 const server = createReviewServer(ollamaReview({model}), {clientTokens:[secret], downloadApk(req,res) {
+  if(invitePage(req,res,download)) return true
   if(pairing.handle(req,res)) return true
   if(req.method!=="GET" || req.url!==download || !existsSync(apk)) return false
-  res.writeHead(200, {"Content-Type":"application/vnd.android.package-archive","Content-Disposition":'attachment; filename="PARADOX-1.3.1.apk"', "Content-Length":statSync(apk).size,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+  res.writeHead(200, {"Content-Type":"application/vnd.android.package-archive","Content-Disposition":'attachment; filename="PARADOX-1.4.0.apk"', "Content-Length":statSync(apk).size,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
   const file=createReadStream(apk)
   res.on("close",()=>file.destroy())
   file.on("error",()=>res.destroy()).pipe(res)

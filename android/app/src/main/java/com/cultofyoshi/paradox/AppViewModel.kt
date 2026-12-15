@@ -28,11 +28,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val code = call.args.optString(0)
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     val activity = screen.get()
-                    if (activity == null || activity.isFinishing || activity.isDestroyed || call.method != "open") {
+                    if (activity == null || activity.isFinishing || activity.isDestroyed || call.method !in listOf("open","invite")) {
                         call.reject("unavailable")
                     } else {
                         try {
-                            showConnectionPage(activity, code)
+                            showConnectionPage(activity, code, call.method == "invite")
                             call.resolve(true)
                         } catch (_: Exception) { call.reject("unavailable") }
                     }

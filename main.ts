@@ -1,4 +1,4 @@
-import { pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing } from "./src/connection"
+import { pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
@@ -1156,18 +1156,27 @@ function openConnection() {
   const message = signal("")
   const busy = signal(false)
   const input = UIInput().named("pair-code").style({
-    type: "password", placeholder: "Личный код px1-…", placeholderColor: mutedColor,
+    type: "password", placeholder: "Ссылка или личный код", placeholderColor: mutedColor,
     bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1, borderColor: lineColor,
     fontSize: 17, minHeight: 52, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
   })
   let closed = false
+  async function invitePhone() {
+    if (busy.value) return
+    input.blur()
+    busy.value = true
+    message.value = ""
+    const error = await makeInvitation(() => closed)
+    busy.value = false
+    if (!closed) message.value = error
+  }
   async function connect() {
     if (busy.value) return
     input.blur()
     const value = input.value.trim()
     message.value = ""
     busy.value = true
-    const error = await connectServer(value, () => closed || input.value.trim() !== value)
+    const error = await (parseInvitation(value) ? acceptInvitation : connectServer)(value, () => closed || input.value.trim() !== value)
     if (closed) return
     busy.value = false
     if (value !== input.value.trim()) return
@@ -1179,28 +1188,14 @@ function openConnection() {
   Router.push(page("connection", UIColumn(
     heading("Подключение ИИ"),
     UIColumn(() => [caption(paired.value ? "Личный код сохранён на устройстве" : "Подключение по коду не настроено")]),
-    action("Запросить доступ", "request-access", () => {
-      if (busy.value) return
-      input.blur()
-      openPairRequest(() => {
-        paired.value = true
-        input.value = ""
-        message.value = "Компьютер подтвердил подключение. Код сохранён."
-      })
-    }),
-    ...(typeof Service !== "undefined" && Service.isSupported("paradox.connectionPage") ? [
-      action("Страница с кодом", "open-pairing-page", async () => {
-        if (busy.value) return
-        input.blur()
-        try { await openPairingPage() }
-        catch { message.value = "Не удалось открыть страницу. Проверь Android System WebView." }
-      }, true),
-    ] : []),
-    UIColumn(() => [caption(paired.value
-      ? "Открой страницу, чтобы скопировать код или показать QR другому телефону."
-      : "Запроси доступ с подтверждением на ПК или вставь готовый код ниже.")]),
+    UIColumn(() => paired.value ? [
+      action("Подключить другой телефон", "invite-phone", invitePhone, true),
+      caption("Отсканируй QR на втором телефоне или отправь себе одноразовую ссылку. Она действует 10 минут."),
+    ] : [
+      body("Открой ссылку с подключённого телефона или вставь её ниже."),
+    ]).style({gap:8}),
     input,
-    caption("Код сохранится на этом телефоне. Не пересылай его другим. После перезапуска туннеля введи новый код."),
+    caption("Подключение сохранится на этом устройстве."),
     UIColumn(() => message.value ? [body(message.value).named("connection-message")] : []),
     UIColumn(() => busy.value ? [caption("Проверяем связь…")] : [
       action(paired.value ? "Обновить подключение" : "Подключить", "pair-submit", connect, true),
@@ -1214,8 +1209,26 @@ function openConnection() {
         }),
       ] : []),
     ]).style({ gap: 10 }),
-    caption("Текст обсуждения проходит через Cloudflare на твой компьютер. Без кода доступен сервер сборки, в том числе по USB."),
-  ).style({ gap: 14 })).onOpen(() => { closed = false }).onClose(() => { closed = true }), transition)
+    action("Другие способы подключения", "request-access", () => {
+      if (busy.value) return
+      input.blur()
+      openPairRequest(() => {
+        paired.value = true
+        input.value = ""
+        message.value = "Доступ подтверждён."
+      })
+    }),
+    UIColumn(() => paired.value && typeof Service !== "undefined" && Service.isSupported("paradox.connectionPage") ? [
+      action("Страница с кодом", "open-pairing-page", async () => {
+        if (busy.value) return
+        input.blur()
+        try { await openPairingPage() }
+        catch { message.value = "Не удалось открыть страницу." }
+      }),
+    ] : []),
+    caption("Текст обсуждения проходит через Cloudflare на твой компьютер."),
+
+  ).style({ gap: 14 })).onOpen(() => { closed = false; paired.value = !!pairedServer() }).onClose(() => { closed = true }), transition)
 }
 
 function openOnline() {
@@ -1309,4 +1322,46 @@ function startTicker() {
 function stopTicker() {
   tickerAnimation?.cancel()
   tickerAnimation = undefined
+}
+
+function openInvitation(value: string) {
+  const invitation = parseInvitation(value)
+  if (!invitation) return
+  const current = pairedServer()
+  const same = current?.endpoint === "https://" + invitation.host + ".trycloudflare.com/v2/argument-review"
+  const known = (globalThis as {__paradoxPairHost?: string}).__paradoxPairHost
+  const allowed = same || (!current && known === invitation.host)
+  const status = signal(allowed ? "Подключаем ИИ…" : "Подключить этот сервер?")
+  const busy = signal(false)
+  const done = signal(false)
+  let closed = false
+  async function accept() {
+    if (busy.value || done.value) return
+    busy.value = true
+    status.value = "Проверяем приглашение…"
+    const error = await acceptInvitation(value, () => closed)
+    if (closed) return
+    busy.value = false
+    done.value = !error
+    status.value = error || "ИИ подключён. Можно начинать обсуждение."
+  }
+  Router.push(page("invite", UIColumn(
+    heading("Приглашение PARADOX"),
+    UIColumn(() => [
+      body(status.value).named("invite-status"),
+      ...(busy.value ? [] : done.value ? [
+        action("Выбрать вопрос", "invite-online", () => { popScreen(); openOnline() }, true)
+      ] : [
+        caption("Сервер " + invitation.host + ".trycloudflare.com получит реплики при обсуждении. Подключай только свой сервер."),
+        action("Подключить", "invite-confirm", accept, true),
+      ]),
+    ]).style({gap:14}),
+  ).style({gap:16})).onClose(() => {closed=true}),transition)
+  if (allowed) void accept()
+}
+
+if (typeof app !== "undefined") {
+  app.addEventListener("url", openInvitation)
+  const initial = app.launchUrl
+  if (initial && parseInvitation(initial)) setTimeout(() => openInvitation(initial), 100)
 }
