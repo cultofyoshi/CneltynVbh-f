@@ -1,4 +1,5 @@
-import { dilemmas, type Category } from "./dilemmas.ts"
+import type { Category } from "./dilemmas.ts"
+import { parseGeneratedDilemma, resolveDilemma, type GeneratedDilemma } from "./generatedDilemmas.ts"
 import type { Position } from "./passage.ts"
 import { parsePrincipleBoundary, promiseDilemmaId, type PrincipleBoundary } from "./principleBoundary.ts"
 import { createVersionedMemory, isObject, isText, isTimestamp, type MemoryStorage } from "./versionedMemory.ts"
@@ -19,6 +20,7 @@ export interface CompletedPassage {
   readonly skippedOtherSide: boolean
   readonly finalPosition: Position
   readonly principleBoundary?: PrincipleBoundary
+  readonly generatedDilemma?: GeneratedDilemma
 }
 
 function isPosition(value: unknown): value is Position {
@@ -29,7 +31,8 @@ function parsePassage(value: unknown): CompletedPassage | null {
   if (!isObject(value)) return null
   const { id, dilemmaId, category, completedAt, initialPosition, reasoning,
     otherSideArgument, skippedOtherSide, finalPosition } = value
-  const dilemma = dilemmas.find(item => item.id === dilemmaId)
+  const generated = parseGeneratedDilemma(value.generatedDilemma)
+  const dilemma = typeof dilemmaId === "string" ? resolveDilemma(dilemmaId, generated ?? undefined) : undefined
   if (!dilemma || category !== dilemma.category || !isText(id) || !isTimestamp(completedAt)
     || !isPosition(initialPosition) || !isPosition(finalPosition) || !isText(reasoning)
     || typeof skippedOtherSide !== "boolean") return null
@@ -42,6 +45,7 @@ function parsePassage(value: unknown): CompletedPassage | null {
     skippedOtherSide, finalPosition,
     ...(typeof otherSideArgument === "string" ? { otherSideArgument } : {}),
     ...(principleBoundary ? { principleBoundary } : {}),
+    ...(generated?.id === dilemmaId ? { generatedDilemma: generated } : {}),
   }
 }
 

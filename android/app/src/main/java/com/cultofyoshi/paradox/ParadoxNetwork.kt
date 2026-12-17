@@ -21,6 +21,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
     val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36})?")
+    val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/dilemma-generation(/[a-f0-9-]{36})?")
     val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim|invite|redeem|code)")
     engine.registerService("paradox.online") { _, _ ->
         Services.Instance(onCall = { call ->
@@ -35,16 +36,17 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
                     url.endsWith("/invite") || url.endsWith("/code") -> Regex("Bearer [a-f0-9]{48}").matches(auth)
                     else -> Regex("Bearer [a-f0-9]{64}").matches(auth)
                 }
-            if (call.method != "send" || (!isPair && (!address.matches(url) ||
+            val isPost = url.endsWith("/argument-review") || url.endsWith("/dilemma-generation")
+            if (call.method != "send" || (!isPair && ((!address.matches(url) && !generation.matches(url)) ||
                 !Regex("Bearer [a-f0-9]{48}").matches(auth) ||
-                url.endsWith("/argument-review") != payload.isNotEmpty() ||
+                isPost != payload.isNotEmpty() ||
                 payload.length > 65536))) {
                 call.reject("invalid")
             } else {
                 val req = Request.Builder().url(url)
                 if (auth.isNotEmpty()) req.header("Authorization", auth)
                 if (payload.isNotEmpty()) {
-                    req.header("X-Paradox-Reply-Format", "text")
+                    if (address.matches(url)) req.header("X-Paradox-Reply-Format", "text")
                     req.post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 }
                 client.newCall(req.build()).enqueue(object : Callback {

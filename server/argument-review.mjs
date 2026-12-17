@@ -1,5 +1,7 @@
 import { createServer } from "node:http"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
+import { generationRoute, ollamaGeneration, parseGenerationInput } from "./dilemma-generation.mjs"
+import { parseGeneratedDilemma } from "../src/generatedDilemmas.ts"
 import { dialogueReplyFormat, dialogueReplyHeader, maxDialogueAnswer, maxDialogueReplies, maxReviewAnswer,
   parseDialogueReply, parseQwenReply } from "../src/argumentReview.ts"
 
@@ -63,17 +65,21 @@ export function compactReply(text) {
   return whole && whole.length >= 40 ? whole : ""
 }
 
-async function readInput(request) {
+async function readInput(request, generating) {
   let bytes = 0
+  const limit = generating ? 16384 : requestLimit
   const chunks = []
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length
-    if (bytes > requestLimit) return { status: 413 }
+    if (bytes > limit) return { status: 413 }
     chunks.push(chunk)
   }
-  if (bytes > requestLimit) return { status: 413 }
   try {
     const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)))
+    if (generating) {
+      const input = parseGenerationInput(data)
+      return input ? { input } : { status: 400 }
+    }
     if (!data || !Object.keys(data).every(key => ["question", "position", "messages"].includes(key))) return { status: 400 }
     const { question, position, messages } = data
     const valid = (value, limit) => typeof value === "string" && value.trim().length > 0 && value.length <= limit
@@ -94,7 +100,7 @@ const isLoopback = ip => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
 const digest = value => createHash("sha256").update(value).digest()
 
 export function createReviewServer(review, { now = Date.now, timeoutMs = modelTimeout,
-  clientTokens = [], allowLocal = false, downloadApk } = {}) {
+  clientTokens = [], allowLocal = false, downloadApk, generate } = {}) {
   const tokens = clientTokens.map(token => digest(token))
   const polling = new Map()
   const transcriptProofs = new Map()
@@ -103,6 +109,8 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
   let total = 0
   let running = 0
   const counts = new Map()
+  const generationCounts = new Map()
+  let generatingNow = 0
   const jobs = new Map()
   return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     function reply(status, body = { error: "review_unavailable" }) {
@@ -114,8 +122,10 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
     }
 
     if (downloadApk?.(request, response)) return
-    const isPoll = request.method === "GET" && request.url.startsWith(route + "/")
-    const isPost = request.method === "POST" && request.url === route
+    const generating = !!generate && (request.url === generationRoute || request.url.startsWith(generationRoute + "/"))
+    const path = generating ? generationRoute : route
+    const isPoll = request.method === "GET" && request.url.startsWith(path + "/")
+    const isPost = request.method === "POST" && request.url === path
     if (!isPoll && !isPost) return reply(404)
     const ip = request.socket.remoteAddress
     const authorization = request.headers.authorization
@@ -133,6 +143,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       windowStart = time
       total = 0
       counts.clear()
+      generationCounts.clear()
       polling.clear()
     }
     if (isPoll) {
@@ -140,39 +151,48 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       if (count >= 180) return reply(429)
       polling.set(owner, count + 1)
       if (request.url === route + "/status") return reply(200, { service: "paradox-v2" })
-      const job = jobs.get(request.url.slice(route.length + 1))
-      return job?.owner === owner ? reply(job.status, job.body) : reply(404)
+      const job = jobs.get(request.url.slice(path.length + 1))
+      return job?.owner === owner && job.generating === generating ? reply(job.status, job.body) : reply(404)
     }
     const count = counts.get(owner) ?? 0
-    if (count >= 12 || total >= 30 || running >= 5) return reply(429)
+    if (count >= 12 || total >= 30 || running >= 5 ||
+      (generating && ((generationCounts.get(owner) ?? 0) >= 4))) return reply(429)
     if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") return reply(415)
-    if (Number(request.headers["content-length"]) > requestLimit) return reply(413)
+    if (Number(request.headers["content-length"]) > (generating ? 16384 : requestLimit)) return reply(413)
     counts.set(owner, count + 1)
     total++
-    const data = await readInput(request).catch(() => null)
+    if (generating) generationCounts.set(owner, (generationCounts.get(owner) ?? 0) + 1)
+    const data = await readInput(request, generating).catch(() => null)
     if (!data) return reply(400)
     if (!data.input) return reply(data.status)
-    if (data.input.messages.length > 1) {
+    if (!generating && data.input.messages.length > 1) {
       const previous = { ...data.input, messages: data.input.messages.slice(0, -1) }
       if ((transcriptProofs.get(transcriptKey(owner, previous)) ?? -1) <= now()) return reply(409)
     }
     const plainText = request.headers[dialogueReplyHeader.toLowerCase()] === dialogueReplyFormat
-    const inputKey = transcriptKey(owner, data.input)
+    const inputKey = generating ? digest(JSON.stringify(data.input)).toString("hex") : transcriptKey(owner, data.input)
     for (const [id, job] of jobs) {
-      if (job.owner === owner && job.status === 202 && job.inputKey === inputKey && job.plainText === plainText) {
+      if (job.owner === owner && job.generating === generating && job.status === 202 && job.inputKey === inputKey && job.plainText === plainText) {
         return reply(202, { id })
       }
     }
-    if (running >= 5) return reply(429)
+    if (running >= 5 || generatingNow > 0 || (generating && running > 0)) return reply(429)
     running++
+    if (generating) generatingNow++
 
     const id = randomUUID()
-    const job = { owner, inputKey, plainText, status: 202, body: { id } }
+    const job = { owner, inputKey, plainText, generating, status: 202, body: { id } }
     jobs.set(id, job)
     reply(job.status, job.body)
     async function run() {
-      const signal = AbortSignal.timeout(timeoutMs)
+      const signal = AbortSignal.timeout(generating ? 360_000 : timeoutMs)
       try {
+        if (generating) {
+          const result = parseGeneratedDilemma(await generate(data.input, signal))
+          job.status = signal.aborted ? 504 : result ? 200 : 502
+          if (job.status === 200) job.body = result
+          return
+        }
         const raw = await review(data.input, signal, plainText)
         const result = plainText ? parseDialogueReply(raw) : parseQwenReply(raw)
         const text = result && ("text" in result ? result.text : result.thought + "\n\n" + result.counterQuestion)
@@ -195,6 +215,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       } finally {
         if (job.status !== 200) job.body = { error: "review_unavailable" }
         running--
+        if (generating) generatingNow--
         setTimeout(() => jobs.delete(id), 60_000).unref()
       }
     }
@@ -249,7 +270,8 @@ if (import.meta.main) {
     console.error("Set valid PARADOX_CLIENT_TOKENS, or use PARADOX_ALLOW_LOCAL=1 for loopback-only USB development.")
     process.exitCode = 1
   } else {
-    createReviewServer(ollamaReview({ baseUrl: OLLAMA_HOST, model: PARADOX_MODEL }), { clientTokens, allowLocal })
+    createReviewServer(ollamaReview({ baseUrl: OLLAMA_HOST, model: PARADOX_MODEL }),
+      { clientTokens, allowLocal, generate: ollamaGeneration({ baseUrl: OLLAMA_HOST }) })
       .listen(Number(PORT), HOST, () => console.log("PARADOX dialogue server is listening."))
   }
 }

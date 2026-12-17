@@ -1,6 +1,7 @@
 import type { Dilemma } from "./dilemmas.ts"
 import { choosePosition, startPassage, type Position } from "./passage.ts"
 import type { CompletedPassage } from "./personalityMemory.ts"
+import { isGeneratedDilemma } from "./generatedDilemmas.ts"
 
 export type OtherSideAnswer = { skipped: true } | { skipped: false; argument: string }
 export type FinalDecision = "keep" | "change"
@@ -64,6 +65,7 @@ export function createReflectionSession(dilemma: Dilemma, identifyCompletion = n
         ...completionIdentity,
         dilemmaId: passage.dilemmaId,
         category: dilemma.category,
+        ...(isGeneratedDilemma(dilemma) ? { generatedDilemma: dilemma } : {}),
         initialPosition,
         reasoning: session.reasoning,
         skippedOtherSide: otherSide.skipped,

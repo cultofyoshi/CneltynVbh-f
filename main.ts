@@ -1,6 +1,9 @@
 import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
+import { isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
-import { classicMemory, personalityMemory } from "./src/personalityMemoryRuntime"
+import { classicMemory, generatedLibrary, personalityMemory, recentGenerated } from "./src/personalityMemoryRuntime"
+import { generateDilemma, personalizationSummary, type GenerationRequest, type GenerationResult } from "./src/dilemmaGeneration"
+import { isGeneratedDilemma, resolveDilemma, type GeneratedDilemma, type GenerationDepth } from "./src/generatedDilemmas"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
 import { promiseChoiceLabel, promiseCosts, promiseDilemmaId, promiseSituation, samePromiseChoice,
   type PrincipleBoundary, type PromiseChoice, type PromiseChoices } from "./src/principleBoundary"
@@ -125,6 +128,7 @@ function heading(text: string) {
 }
 
 function metadata(dilemma: Dilemma) {
+  if (isGeneratedDilemma(dilemma)) return caption("Создано ИИ · " + categoryTitles[dilemma.category])
   return wrappedText(categoryTitles[dilemma.category] + " · Дилемма №" + dilemma.id)
     .style({ color: accentText, fontSize: 16, fontWeight: 600 })
 }
@@ -155,10 +159,11 @@ const sourceActions = {
   collection: { confirm: "Вернуться к подборке", discard: "discard-and-return-to-collection" },
   record: { confirm: "Вернуться к записи", discard: "discard-and-return" },
   online: { confirm: "Вернуться к выбору вопроса", discard: "discard-and-return-online" },
+  generated: { confirm: "Вернуться к выбору вопроса", discard: "discard-and-return-online" },
 }
 
 type PassageSource =
-  | { kind: "category" | "collection" | "online" }
+  | { kind: "category" | "collection" | "online" | "generated" }
   | { kind: "random"; onReturn: () => void }
   | { kind: "record"; repeat: RepeatAttempt }
 
@@ -324,7 +329,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
     heading("Обсуждение с ИИ"),
     UIColumn(() => {
       if (!consent.value) return [
-        caption(pairedServer() ? "Условие и реплики диалога пройдут через Cloudflare на подключённый компьютер. История останется на телефоне." : "На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
+        caption(pairedServer() && !isUsbReviewSelected() ? "Условие и реплики диалога пройдут через Cloudflare на подключённый компьютер. История останется на телефоне." : "На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
         textBlock("Вопрос", context.question, "review-question"),
         ...(context.position ? [textBlock("Твоя позиция", context.position, "review-position")] : []),
         textBlock("Твой аргумент", argument, "review-answer"),
@@ -396,18 +401,19 @@ function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlo
     intro("Своё рассуждение", "Почему ты выбрал эту позицию?"),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
     field.content,
-    ...(session.source.kind === "online" ? [action("Проверить аргумент с ИИ", "open-review", () => {
+    ...(session.source.kind === "online" || isGeneratedDilemma(dilemma) ? [action("Проверить аргумент с ИИ", "open-review", () => {
       const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
       if (answer !== null) openArgumentReview({
-        question: dilemma.question, position: positionText(dilemma, position),
-      }, answer, session.source, 4)
+        question: dilemmaContext(dilemma), position: positionText(dilemma, position),
+      }, answer, session.source, isGeneratedDilemma(dilemma) ? 3 : 4)
     })] : []),
     action("Дальше", "reasoning-next", () => {
       if (field.read("Напиши хотя бы одну мысль, чтобы продолжить.") !== null) {
-        openOtherSide(dilemma, position, session)
+        if (isGeneratedDilemma(dilemma)) openCounterargument(dilemma, position, session)
+        else openOtherSide(dilemma, position, session)
       }
     }, true)
-  ).style({ gap: 16 }), session.source, 3, {
+  ).style({ gap: 16 }), session.source, isGeneratedDilemma(dilemma) ? 2 : 3, {
     hasDraft: () => hasPassageDraft(session), captureDraft: field.leave,
   })
     .onOpen(field.restore)
@@ -603,7 +609,7 @@ function deleteAction(label: string, name: string, onTap: () => void) {
 function openPassageRecord(id: string, onRemoved: (message: string) => void,
   fromTimeline = false, comparison = "") {
   const entry = personalityMemory.getAll().find(record => record.id === id)
-  const dilemma = entry && dilemmas.find(item => item.id === entry.dilemmaId)
+  const dilemma = entry && resolveDilemma(entry.dilemmaId, entry.generatedDilemma)
   if (!entry || !dilemma) return
 
   const confirming = signal(false)
@@ -624,7 +630,7 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
   Router.push(page("history-record", UIColumn(
     metadata(dilemma),
     UIColumn(heading(dilemma.title), completionTime(entry.completedAt)).style({ gap: 5 }),
-    body(dilemma.question).style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
+    body(dilemmaContext(dilemma)).style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
     textBlock("Исходная позиция · " + positionLabel(entry.initialPosition), positionText(dilemma, entry.initialPosition)),
     textBlock("Итоговая позиция · " + positionLabel(entry.finalPosition), positionText(dilemma, entry.finalPosition)),
     ...(comparison ? [body(comparison)] : []),
@@ -667,9 +673,9 @@ function openHistory() {
     UIColumn(() => records.value.length === 0
       ? [body("Здесь появятся завершённые дилеммы")]
       : records.value.map((entry, index) => {
-        const title = dilemmas.find(item => item.id === entry.dilemmaId)?.title
+        const title = resolveDilemma(entry.dilemmaId, entry.generatedDilemma)?.title
         const number = "№" + entry.dilemmaId
-        const card = infoCard(title ? number + " · " + title : "Дилемма " + number,
+        const card = infoCard(entry.generatedDilemma ? "Создано ИИ · " + title : title ? number + " · " + title : "Дилемма " + number,
           completionTime(entry.completedAt),
           body("Итоговая позиция · " + positionLabel(entry.finalPosition)),
           ...(hasRevisedPosition(entry) ? [
@@ -700,8 +706,9 @@ function openAnswerChanges() {
         ...(dilemmaGroups.length === 0 ? [] : [
           heading("Дилеммы").style({ fontSize: 22 }),
           ...dilemmaGroups.map(group => {
-            const dilemma = dilemmas.find(item => item.id === group.id)
-            return dilemma ? action(infoCard(dilemma.title, body("Попыток: " + group.count),
+            const snapshot = personalityMemory.getAll().find(entry => entry.dilemmaId === group.id)?.generatedDilemma
+            const dilemma = resolveDilemma(group.id, snapshot)
+            return dilemma ? action(infoCard((snapshot ? "Создано ИИ · " : "") + dilemma.title, body("Попыток: " + group.count),
               completionTime(group.lastAnsweredAt)), "changes-dilemma-" + group.id,
               () => openQuestionTimeline({ kind: "dilemma", item: dilemma })) : null
           }),
@@ -789,6 +796,10 @@ function openMirror() {
       wrappedText("Завершено дилемм: " + profile.value.completedCount)
         .style({ color: primaryText, fontSize: 19, fontWeight: 700 }),
       caption("Ответов на популярные дилеммы: " + classicsCount.value).named("classic-count"),
+      ...(Object.values(profile.value.history).some(attempts => attempts[0].generatedDilemma) ? [
+        caption("Прохождений дилемм, созданных ИИ: " + Object.values(profile.value.history)
+          .filter(attempts => attempts[0].generatedDilemma).reduce((sum, attempts) => sum + attempts.length, 0)),
+      ] : []),
       wrappedText("Пересмотров позиции: " + profile.value.revisions)
         .style({ color: mutedColor, fontSize: 16 }),
     ]).style({ gap: 7, p: 16, borderRadius: surfaceRadius, bgColor: softAccent }),
@@ -829,8 +840,11 @@ function openCounterargument(dilemma: Dilemma, position: Position, session: Pass
     textBlock("Возражение к позиции " + positionLabel(position), counterargumentFor(dilemma, position))
       .style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
-    action("Дальше", "open-reasoning", () => openReasoning(dilemma, position, session), true)
-  ).style({ gap: 16 }), session.source, 2, {
+    action("Дальше", "open-reasoning", () => {
+      if (isGeneratedDilemma(dilemma)) openOtherSide(dilemma, position, session)
+      else openReasoning(dilemma, position, session)
+    }, true)
+  ).style({ gap: 16 }), session.source, isGeneratedDilemma(dilemma) ? 3 : 2, {
     hasDraft: () => hasPassageDraft(session),
   }), transition)
 }
@@ -851,20 +865,28 @@ function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
     .style({ minHeight: 56, alignSelf: "stretch", py: 12, px: 4 })
 }
 
-function startDilemma(dilemma: Dilemma, source: PassageSource) {
+function dilemmaContext(dilemma: Dilemma) {
+  return isGeneratedDilemma(dilemma) ? dilemma.situation + "\n\n" + dilemma.question : dilemma.question
+}
+
+function startDilemma(dilemma: Dilemma, source: PassageSource, replace = false, regenerate?: () => void) {
   const session: PassageFlow = Object.assign(createReflectionSession(dilemma), { source })
   function pick(position: Position) {
     session.chooseInitial(position)
-    openCounterargument(dilemma, position, session)
+    if (isGeneratedDilemma(dilemma)) openReasoning(dilemma, position, session)
+    else openCounterargument(dilemma, position, session)
   }
 
   const screen = passagePage("dilemma", UIColumn(
     UIColumn(metadata(dilemma), heading(dilemma.title).named("dilemma-title")).style({ gap: 5 }),
-    body(dilemma.question).style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
+    body(dilemmaContext(dilemma)).style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
     positionCard(dilemma, "A", () => pick("A")),
-    positionCard(dilemma, "B", () => pick("B"))
+    positionCard(dilemma, "B", () => pick("B")),
+    ...(regenerate && isGeneratedDilemma(dilemma) ? [action("Другая дилемма", "ai-regenerate", regenerate),
+      saveGeneratedAction(dilemma)] : []),
   ).style({ gap: 12 }), source, 1, { hasDraft: () => hasPassageDraft(session) })
-  Router.push(screen, transition)
+  if (replace) Router.replace(screen, transition)
+  else Router.push(screen, transition)
 }
 
 function openCategories() {
@@ -1152,6 +1174,7 @@ function openPairRequest(onPaired: () => void) {
 }
 
 function openConnection() {
+  const usbSelected = signal(isUsbReviewSelected())
   const paired = signal(!!pairedServer())
   const message = signal("")
   const busy = signal(false)
@@ -1259,14 +1282,177 @@ function openConnection() {
       }),
     ] : []),
     caption("Текст обсуждения проходит через Cloudflare на твой компьютер."),
+    ...(usbReviewAvailable ? [UIColumn(() => [
+      action(usbSelected.value ? "Вернуться к интернет-подключению" : "Отладка по USB", "toggle-usb-review", () => {
+        useUsbReview(!usbSelected.value)
+        usbSelected.value = isUsbReviewSelected()
+      }),
+      ...(usbSelected.value ? [caption("Запросы ИИ идут по USB. Код интернет-подключения сохранён.")] : []),
+    ]).style({ gap: 6 })] : []),
 
   ).style({ gap: 14 })).onOpen(() => { closed = false; paired.value = !!pairedServer() }).onClose(() => { closed = true }), transition)
+}
+
+const depthLabels: Record<GenerationDepth, string> = {
+  mixed: "Смешанная", everyday: "Жизненная", complex: "Сложная", philosophical: "Философская",
+}
+
+function saveGeneratedAction(dilemma: GeneratedDilemma) {
+  const saved = signal("")
+  return UIColumn(() => saved.value === "accepted" ? [caption("Сохранено в «Моих дилеммах»")] : [
+    ...(saved.value ? [caption("Доступно в текущем сеансе. Можно повторить сохранение.")] : []),
+    action(saved.value ? "Повторить сохранение" : "Сохранить на потом", "ai-bookmark", () => {
+      const result = generatedLibrary.save(dilemma)
+      if (result.outcome !== "invalid") saved.value = result.persistence
+    }),
+  ]).style({ gap: 6 })
+}
+
+function openGeneratedLibrary() {
+  const entries = signal<GeneratedDilemma[]>([])
+  const notice = signal("")
+  const refresh = () => { entries.value = generatedLibrary.getAll().sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
+  function remove(dilemma: GeneratedDilemma) {
+    Router.push(page("ai-remove", UIColumn(
+      intro("Убрать из «Моих дилемм»?", "Ответы на эту дилемму останутся в истории."),
+      deleteAction("Убрать из сохранённых", "ai-remove-confirm", () => {
+        const result = generatedLibrary.remove(dilemma.id)
+        notice.value = result.persistence === "accepted" ? "Убрано из сохранённых." : "Убрано в текущем сеансе."
+        Router.pop(-2, transition)
+      }),
+      action("Отмена", "ai-remove-cancel", popScreen),
+    ).style({ gap: 12 })), transition)
+  }
+  function openSaved(dilemma: GeneratedDilemma) {
+    Router.push(page("ai-bookmark-detail", UIColumn(
+      metadata(dilemma), heading(dilemma.title), body(dilemmaContext(dilemma)),
+      action("Открыть дилемму", "ai-bookmark-open", () => startDilemma(dilemma, { kind: "generated" }), true),
+      action("Убрать из сохранённых", "ai-bookmark-remove", () => remove(dilemma)),
+    ).style({ gap: 12 })), transition)
+  }
+  Router.push(page("ai-library", UIColumn(
+    heading("Мои дилеммы"),
+    UIColumn(() => {
+      const completed = new Set(personalityMemory.getAll().map(entry => entry.dilemmaId))
+      return entries.value.length ? entries.value.map(dilemma => action(
+        infoCard(dilemma.title, metadata(dilemma), completionTime(dilemma.createdAt),
+          caption(completed.has(dilemma.id) ? "Пройдена" : "Ещё не пройдена")),
+        "ai-bookmark-" + dilemma.id, () => openSaved(dilemma),
+      )) : [caption("Здесь появятся дилеммы, которые ты сохранишь на потом.")]
+    }).style({ gap: 12 }),
+  ).style({ gap: 12 }), { footer: deletionNotice(notice) }).onOpen(refresh), transition)
+}
+
+function openGenerationRequest(options: GenerationRequest, replace = false) {
+  const status = signal<Exclude<GenerationResult["kind"], "success"> | "waiting">("waiting")
+  const pulse = signal("…")
+  let generation = 0
+  let started = false
+  let animation: ReturnType<typeof setTimeout>
+  const errors = {
+    unconfigured: "Подключи ИИ, чтобы создавать дилеммы.",
+    access: "Подключение больше не действует. Проверь код подключения.",
+    limited: "Сервер занят или достигнут лимит. Попробуй немного позже.",
+    network: "Не удалось связаться с сервером.",
+    service: "Не удалось создать подходящую дилемму. Попробуй ещё раз.",
+    timeout: "ИИ не успел ответить. Попробуй ещё раз.",
+    cancelled: "Запрос отменён.",
+  }
+  async function run() {
+    const current = ++generation
+    status.value = "waiting"
+    const animate = () => {
+      if (generation !== current || status.value !== "waiting") return
+      pulse.value = pulse.value === "…" ? "." : pulse.value === "." ? ".." : "…"
+      animation = setTimeout(animate, 450)
+    }
+    animate()
+    const candidates = [...recentGenerated.getAll(), ...generatedLibrary.getAll(),
+      ...personalityMemory.getAll().flatMap(entry => entry.generatedDilemma ? [entry.generatedDilemma] : [])]
+    const unique = [...new Map(candidates.map(item => [item.id, item])).values()]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    const result = await generateDilemma({ ...options, recentTopics: unique.slice(0, 10).map(item => ({
+      title: item.title, question: item.question, fingerprint: item.contentFingerprint,
+    })) }, () => current !== generation)
+    if (current !== generation) return
+    clearTimeout(animation)
+    if (result.kind === "success") {
+      recentGenerated.save(result.dilemma)
+      const recent = recentGenerated.getAll()
+      if (recent.length > 10) recentGenerated.remove(recent[0].id)
+      startDilemma(result.dilemma, { kind: "generated" }, true, () => openGenerationRequest(options, true))
+    } else status.value = result.kind
+  }
+  const screen = page("ai-generation-request", UIColumn(
+    UIColumn(() => status.value === "waiting" ? [
+      heading("Создаём дилемму"),
+      caption("ИИ подбирает ситуацию с двумя обоснованными решениями."),
+      wrappedText(pulse.value).style({ fontSize: 24, color: accentText }),
+      action("Отменить", "ai-cancel", popScreen),
+    ] : [
+      heading("Дилемма пока не готова"), validationText(errors[status.value]),
+      action("Попробовать снова", "ai-retry", () => { if (status.value !== "waiting") void run() }, true),
+      action("Подключение ИИ", "ai-connect", openConnection),
+      action("Открыть готовые дилеммы", "ai-fallback", () => openOnlineQuestions("dilemma")),
+    ]).style({ gap: 12 }),
+  )).onOpen(() => { if (!started) { started = true; void run() } })
+    .onClose(() => { generation++; clearTimeout(animation) })
+  if (replace) Router.replace(screen, transition)
+  else Router.push(screen, transition)
+}
+
+function openCreateDilemma() {
+  const difficulty = signal<GenerationDepth>("mixed")
+  const showDepth = signal(false)
+  function surprise() { openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }) }
+  function topic() {
+    const field = draftField("ai-custom-topic", "Например, свобода воли", "", () => {})
+    Router.push(page("ai-topic", UIColumn(
+      heading("По теме"),
+      ...categories.map(category => action(categoryTitles[category], "ai-category-" + category,
+        () => openGenerationRequest({ mode: "topic", category, difficulty: difficulty.value }))),
+      body("Своя тема"),
+      field.content,
+      action("Создать по моей теме", "ai-submit-topic", () => {
+        const customTopic = field.read("Напиши тему.", 200)?.trim()
+        if (customTopic) openGenerationRequest({ mode: "topic", customTopic, difficulty: difficulty.value })
+      }, true),
+    ).style({ gap: 10 })).onOpen(field.restore), transition)
+  }
+  function personalized() {
+    const summary = personalizationSummary(personalityMemory.getAll())
+    Router.push(page("ai-personalization", UIColumn(
+      intro("Для меня", "Сервер получит сводку без текстов ответов: число прохождений и пересмотров, редко выбранные категории и повторяющиеся принципы. Недавние вопросы используются для проверки повторов."),
+      action("Разрешить и создать", "ai-consent", () => {
+        if (!summary.rareCategories.length && !summary.preferences.length) {
+          openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }, true)
+        } else openGenerationRequest({ mode: "personalized", difficulty: difficulty.value, personalization: summary }, true)
+      }, true),
+      action("Создать без персонализации", "ai-no-consent", () =>
+        openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }, true)),
+    ).style({ gap: 12 })), transition)
+  }
+  Router.push(page("ai-create", UIColumn(
+    intro("Создать с ИИ", "Выбери направление или позволь ИИ удивить тебя"),
+    action("Удиви меня", "ai-surprise", surprise, true),
+    action("По теме", "ai-by-topic", topic),
+    action("Для меня", "ai-for-me", personalized),
+    UIColumn(() => [
+      action("Глубина · " + depthLabels[difficulty.value], "ai-depth", () => { showDepth.value = !showDepth.value }),
+      ...(showDepth.value ? (Object.keys(depthLabels) as GenerationDepth[]).map(depth =>
+        action(depthLabels[depth], "ai-depth-" + depth, () => { difficulty.value = depth; showDepth.value = false })) : []),
+    ]).style({ gap: 6 }),
+    action("Мои дилеммы", "ai-library-open", openGeneratedLibrary),
+  ).style({ gap: 12 })), transition)
 }
 
 function openOnline() {
   const paired = signal(!!pairedServer())
   Router.push(page("online", UIColumn(
     intro("Онлайн", "Сформулируй свою мысль, обсуди её с ИИ и реши, что изменить в ответе."),
+    action(infoCard("Создать с ИИ", caption("Получи новую дилемму, созданную специально для тебя")),
+      "online-create-ai", openCreateDilemma, true).style({ bgColor: softAccent, borderRadius: 12,
+        borderLeftWidth: 3, borderLeftColor: accentColor, $pressed: { bgColor: surfacePressed } }),
     action(infoCard("Дилеммы", caption("Две позиции и твой аргумент")), "online-dilemmas", () => openOnlineQuestions("dilemma"))
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
     action(infoCard("Популярные дилеммы", caption("Мысленный эксперимент со свободным ответом")), "online-classics", () => openOnlineQuestions("classic"))

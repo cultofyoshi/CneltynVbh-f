@@ -1,4 +1,19 @@
 let service: Service | undefined
+export const usbReviewAvailable = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl
+  === "http://127.0.0.1:8766/v2/argument-review"
+let preferUsbReview = false
+
+export function useUsbReview(enabled: boolean) {
+  preferUsbReview = usbReviewAvailable && enabled
+}
+
+export function isUsbReviewSelected() {
+  return preferUsbReview
+}
+
+export function reviewPairing() {
+  return preferUsbReview ? null : pairedServer()
+}
 export async function reviewFetch(url: string, method: "POST" | "GET", headers: Record<string,string>, body?: string) {
   if ((headers.Authorization || url.endsWith("/pair/start")) && typeof Service !== "undefined" && Service.isSupported("paradox.online")) {
     service ??= Service("paradox.online")

@@ -1,0 +1,66 @@
+import { reviewPairing, reviewFetch } from "./connection.ts"
+import { categoryTitles, type Category } from "./dilemmas.ts"
+import { parseGeneratedDilemma, type GeneratedDilemma, type GenerationDepth, type GenerationMode } from "./generatedDilemmas.ts"
+import { buildPersonalityProfile } from "./personalityProfile.ts"
+import type { CompletedPassage } from "./personalityMemory.ts"
+
+export function personalizationSummary(entries: readonly CompletedPassage[]) {
+  const profile = buildPersonalityProfile(entries)
+  const preferences = profile.distribution.flatMap(({ axis, principles }) => {
+    const [a, b] = [...principles].sort((x, y) => y.count - x.count)
+    return a.count >= 2 && a.count > b.count ? [{ axis, principle: a.principle }] : []
+  }).slice(0, 3)
+  const rareCategories = profile.uniqueDilemmaCount >= 3
+    ? (Object.keys(categoryTitles) as Category[]).sort((a, b) => profile.byCategory[a] - profile.byCategory[b]).slice(0, 3)
+    : []
+  return { consent: true as const, preferences, rareCategories, revisions: Math.min(100, profile.revisions),
+    completed: Math.min(100, profile.completedCount) }
+}
+
+export type GenerationRequest = {
+  mode: GenerationMode; difficulty: GenerationDepth; category?: Category; customTopic?: string;
+  recentTopics?: { title: string; question: string; fingerprint: string }[];
+  personalization?: ReturnType<typeof personalizationSummary>;
+}
+type Failure = "unconfigured" | "access" | "limited" | "network" | "service" | "timeout" | "cancelled"
+export type GenerationResult = { kind: "success"; dilemma: GeneratedDilemma } | { kind: Failure }
+
+const usb = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
+
+export async function generateDilemma(input: GenerationRequest, inactive: () => boolean): Promise<GenerationResult> {
+  const paired = reviewPairing()
+  const endpoint = (paired?.endpoint ?? usb).replace(/\/v2\/argument-review$/, "/v2/dilemma-generation")
+  if (!endpoint.endsWith("/v2/dilemma-generation")) return { kind: "unconfigured" }
+  const headers: Record<string, string> = paired ? { Authorization: "Bearer " + paired.token } : {}
+  let expired = false
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<GenerationResult>(resolve => {
+    timer = setTimeout(() => { expired = true; resolve({ kind: "timeout" }) }, 365_000)
+  })
+  async function send(): Promise<GenerationResult> {
+    try {
+      let response = await reviewFetch(endpoint, "POST", { ...headers, "Content-Type": "application/json" }, JSON.stringify(input))
+      if (response.status === 202) {
+        const id = response.json()?.id
+        if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id)) return { kind: "service" }
+        do {
+          await new Promise(resolve => setTimeout(resolve, 2200))
+          if (inactive() || expired) return { kind: "cancelled" }
+          response = await reviewFetch(endpoint + "/" + id, "GET", headers)
+        } while (response.status === 202)
+      }
+      if (inactive()) return { kind: "cancelled" }
+      if (response.status === 401 || response.status === 403) return { kind: "access" }
+      if (response.status === 429) return { kind: "limited" }
+      if (response.status === 504) return { kind: "timeout" }
+      if (response.status === 0) return { kind: "network" }
+      if (response.status !== 200) return { kind: "service" }
+      const dilemma = parseGeneratedDilemma(response.json())
+      return dilemma ? { kind: "success", dilemma } : { kind: "service" }
+    } catch {
+      return { kind: "network" }
+    }
+  }
+  try { return await Promise.race([send(), timeout]) }
+  finally { clearTimeout(timer) }
+}

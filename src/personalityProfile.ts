@@ -1,4 +1,5 @@
-import { categoryTitles, dilemmas, philosophyAxes, type Category, type PhilosophyAxis } from "./dilemmas.ts"
+import { categoryTitles, philosophyAxes, type Category, type PhilosophyAxis } from "./dilemmas.ts"
+import { resolveDilemma } from "./generatedDilemmas.ts"
 import { hasRevisedPosition, type CompletedPassage } from "./personalityMemory.ts"
 
 export interface Observation {
@@ -51,7 +52,7 @@ export function buildPersonalityProfile(entries: readonly CompletedPassage[]) {
   const currentAnswers = [...latest.values()]
   const currentChoices = currentAnswers.map(entry => ({
     entry,
-    mapping: dilemmas.find(dilemma => dilemma.id === entry.dilemmaId)?.philosophy,
+    mapping: resolveDilemma(entry.dilemmaId, entry.generatedDilemma)?.philosophy,
   }))
   const distribution: AxisDistribution[] = (Object.keys(philosophyAxes) as PhilosophyAxis[]).map(axis => ({
     axis,
@@ -105,9 +106,14 @@ export function mirrorObservations(profile: ReturnType<typeof buildPersonalityPr
   const revisedIds = [...new Set(revisions.map(entry => entry.dilemmaId))].slice(0, 3)
   const observations = revisedIds.length === 0 ? [] : [
     revisedIds.length === 1
-      ? `Ты менял исходный выбор в дилемме №${revisedIds[0]}.`
-      : `Среди дилемм, в которых ты менял исходный выбор: ${dilemmaNumbers(revisedIds)}.`,
+      ? `Ты менял исходный выбор в дилемме ${revisedLabel(revisedIds[0])}.`
+      : `Среди дилемм, в которых ты менял исходный выбор: ${revisedIds.map(revisedLabel).join(", ")}.`,
   ]
+
+  function revisedLabel(id: string) {
+    const snapshot = profile.history[id]?.[0]?.generatedDilemma
+    return snapshot ? `«${snapshot.title}» (создано ИИ)` : "№" + id
+  }
 
   for (const item of profile.preferenceObservations.slice(0, 3 - observations.length)) {
     observations.push(`${item.text} Дилеммы ${dilemmaNumbers(item.dilemmaIds)}.`)

@@ -1,4 +1,4 @@
-import { pairedServer, reviewFetch } from "./connection.ts"
+import { reviewPairing, reviewFetch } from "./connection.ts"
 
 export type ReviewInput = {
   question: string
@@ -44,7 +44,7 @@ export type ReviewResult =
 const fallback = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
 
 export async function requestArgumentReview(input: ReviewInput, inactive = () => false): Promise<ReviewResult> {
-  const remote = pairedServer()
+  const remote = reviewPairing()
   const endpoint = remote?.endpoint ?? fallback
   const headers: Record<string, string> = {}
   if (remote) headers.Authorization = "Bearer " + remote.token
