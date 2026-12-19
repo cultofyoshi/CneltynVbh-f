@@ -8,11 +8,11 @@
 
 Выбери позицию, объясни её своими словами и попробуй защитить другую сторону. Вернись к вопросу позже и сравни свои аргументы с прошлым ответом.
 
-**[Скачать APK для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.0-debug/paradox-1.5.0-24-debug.apk)** · [Релиз 1.5.0](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.5.0-debug) · [Подключить ИИ](#ai)
+**[Скачать APK для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.1-debug/paradox-1.5.1-25-debug.apk)** · [Релиз 1.5.1](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.5.1-debug) · [Подключить ИИ](#ai)
 
-Android 6.0+ · На русском языке · Опубликованная сборка 1.5.0 (24)
+Android 6.0+ · На русском языке · Тестовая сборка 1.5.1 (25)
 
-Версия **1.5.0 (24)** добавляет «Создать с ИИ» в разделе «Онлайн». Генерация работает через обновлённый сервер PARADOX и **Gemma 3 12B** в Ollama. Файл сборки — `dist/paradox-1.5.0-24-debug.apk`. Ссылка выше ведёт к опубликованной версии.
+Версия **1.5.1 (25)** добавляет очередь запросов, фоновую подготовку вопросов «Удиви меня», отмену генерации и проверку подключения. Для ИИ используется **Gemma 3 12B** в Ollama.
 
 Офлайн доступны 35 дилемм, 14 мысленных экспериментов и история ответов. Для разговора с ИИ нужен свой компьютер с Ollama или приглашение от владельца сервера. Начиная с 1.4.2 можно подключиться через интернет без USB и получить новый код прямо на авторизованном телефоне.
 
@@ -35,18 +35,18 @@ Android 6.0+ · На русском языке · Опубликованная �
 
 ## Установка на Android
 
-1. Скачай [PARADOX 1.5.0](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.0-debug/paradox-1.5.0-24-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
+1. Скачай [PARADOX 1.5.1](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.1-debug/paradox-1.5.1-25-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
 2. При обновлении установи APK поверх прежней сборки с той же подписью, чтобы сохранить ответы.
 3. Офлайн-дилеммы, эксперименты и история доступны сразу. Для диалога с ИИ запусти локальный сервер по инструкции ниже.
 
-Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 25` в локальной сборке 1.5.1. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
+Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 25` в сборке 1.5.1. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
 
 <a id="ai"></a>
 ## Подключение ИИ без USB
 
 **Если у тебя есть приглашение**, открой его на Android и нажми «Открыть PARADOX». Если браузер блокирует переход, вставь ссылку в «Онлайн» → «Подключение ИИ». Приглашение действует 10 минут и подходит для одного входа. Подтверждай только знакомый сервер.
 
-**Если запускаешь свой сервер**, скачай [исходники 1.5.0](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.5.0-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.0-debug/paradox-1.5.0-24-debug.apk) в папку `dist` под именем `paradox-1.5.0-24-debug.apk`.
+**Если запускаешь свой сервер**, скачай [исходники 1.5.1](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.5.1-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.1-debug/paradox-1.5.1-25-debug.apk) в папку `dist` под именем `paradox-1.5.1-25-debug.apk`.
 
 1. Открой PowerShell в корне проекта. При первом запуске скачай модель командой `ollama pull gemma3:12b`.
 2. Выполни `./server/online.ps1`. Сервер запустится в фоне.
@@ -59,7 +59,7 @@ Android 6.0+ · На русском языке · Опубликованная �
 
 ## Локальная отладка по USB
 
-Для генерации в 1.5.0 нужен сервер из этой версии кода. Работающий сервер 1.4.2 обслуживает прежний диалог. При переходе на сервер 1.5.0 через временный туннель потребуется новое подключение телефона. Для установки со страницы 1.5.0 положи `paradox-1.5.0-24-debug.apk` в папку `dist`.
+Для генерации и отмены запросов используй сервер 1.5.1. При смене адреса временного туннеля подключи телефон заново.
 
 В Ollama скачай модель `ollama pull gemma3:12b`. В корне репозитория запусти сервер на Node.js 24+.
 
