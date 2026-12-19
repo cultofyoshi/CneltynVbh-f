@@ -30,7 +30,10 @@ for (const [width, height] of [[320, 480], [360, 800], [390, 844], [412, 915]]) 
   let fail = false
   globalThis.__paradoxAiStorage = { get: key => disk.get(key) ?? null, set: (key, value) => disk.set(key, value), remove: key => disk.delete(key) }
   globalThis.__paradoxAiTransport = (url, opts, ok, reject) => {
-    if (url.endsWith("/argument-review")) {
+    if (url.endsWith("/cancel")) {
+      requests.push({cancel:true})
+      ok({id:{}},200)
+    } else if (url.endsWith("/argument-review")) {
       requests.push(JSON.parse(opts.body))
       ok({ id: { text: "Что именно ты считаешь обещанием читателю?" } }, 200)
     } else if (url.endsWith("/" + job)) {
@@ -72,6 +75,7 @@ for (const [width, height] of [[320, 480], [360, 800], [390, 844], [412, 915]]) 
     await session.wait(2500)
     const stale = delayed
     await tap("ai-cancel", "ai-create")
+    assert.ok(requests.at(-1).cancel)
     stale()
     await session.wait(10)
     assert.equal(session.screenName(), "ai-create")

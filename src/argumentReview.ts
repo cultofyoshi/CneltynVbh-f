@@ -1,4 +1,4 @@
-import { reviewPairing, reviewFetch } from "./connection.ts"
+import { cancelJob, reviewPairing, reviewFetch } from "./connection.ts"
 
 export type ReviewInput = {
   question: string
@@ -68,7 +68,10 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
         if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id)) return { kind: "service" }
         do {
           await new Promise(resolve => setTimeout(resolve, 750))
-          if (expired || inactive()) return { kind: "timeout" }
+          if (expired || inactive()) {
+            cancelJob(endpoint, id, headers)
+            return { kind: "timeout" }
+          }
           response = await reviewFetch(endpoint + "/" + id, "GET", headers)
         } while (response.status === 202)
       }

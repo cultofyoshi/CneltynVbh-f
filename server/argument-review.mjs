@@ -1,5 +1,6 @@
+import { modelQueue, replenish } from "./model-queue.mjs"
 import { createServer } from "node:http"
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
+import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto"
 import { generationRoute, ollamaGeneration, parseGenerationInput } from "./dilemma-generation.mjs"
 import { parseGeneratedDilemma } from "../src/generatedDilemmas.ts"
 import { dialogueReplyFormat, dialogueReplyHeader, maxDialogueAnswer, maxDialogueReplies, maxReviewAnswer,
@@ -26,7 +27,7 @@ const replySchema = {
   additionalProperties: false,
 }
 
-const dialogueVoice = "Ты собеседник в PARADOX. Пиши по-русски на ты, до 300 знаков. Без заголовков, пересказа, похвалы, эмодзи и вводных слов. Вопрос на экране — только контекст. Собеседник говорит от своего имени."
+const dialogueVoice = "Ты собеседник в PARADOX. Пиши по-русски на ты, до 300 знаков. Без заголовков, пересказа, похвалы, эмодзи и вводных слов. Вопрос на экране — только контекст. Добавь новый довод или последствие. Не начинай с пересказа, не повторяй прошлую реплику. При смене темы отвечай на последнюю мысль. Вопрос необязателен."
 
 export function dialoguePlan(input) {
   const last = input.messages.at(-1).text.trim()
@@ -52,6 +53,14 @@ export function dialoguePlan(input) {
   }
   if (scene) return { scene, task: "Продолжи уже написанное начало твоего ответа «" + scene +
     "» Без повторения начала напиши только одно предложение. Задай один короткий вопрос о критерии человека в этой ситуации. Не добавляй новых событий." }
+  if (input.messages.length === 1 && !ship) {
+    const approaches = [
+      "Назови скрытое допущение и покажи, когда оно перестанет работать.",
+      "Опиши в двух предложениях конкретный случай и покажи, кто пострадает от такого решения и почему.",
+      "Развей сильную часть довода новым следствием. Начни сразу с последствия для конкретного участника.",
+    ]
+    return { task: approaches[randomInt(approaches.length)] + " Сохрани участников и условия из реплики. Если их нет, назови участника и действие. Обойдись без вводной оценки и приглашения представить ситуацию. Не навязывай решение." }
+  }
   return { task: input.messages.length === 1
     ? "Если я высказал позицию, придумай один конкретный контрпример к моему доводу. Опиши его в двух коротких предложениях. Покажи, что в этом случае сложно решить."
     : "Учти моё последнее уточнение. Покажи одно новое следствие моей позиции. Не повторяй прошлый пример. Если тема сменилась, ответь по существу." }
@@ -100,19 +109,19 @@ const isLoopback = ip => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
 const digest = value => createHash("sha256").update(value).digest()
 
 export function createReviewServer(review, { now = Date.now, timeoutMs = modelTimeout,
-  clientTokens = [], allowLocal = false, downloadApk, generate } = {}) {
+  clientTokens = [], allowLocal = false, downloadApk, generate, pool, authorize, health } = {}) {
   const tokens = clientTokens.map(token => digest(token))
   const polling = new Map()
   const transcriptProofs = new Map()
   const transcriptKey = (owner, input) => digest(JSON.stringify([owner, input.question, input.position ?? null, input.messages])).toString("hex")
   let windowStart = now()
   let total = 0
-  let running = 0
+  const queue = modelQueue()
   const counts = new Map()
   const generationCounts = new Map()
-  let generatingNow = 0
+
   const jobs = new Map()
-  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
+  const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     function reply(status, body = { error: "review_unavailable" }) {
       if (response.destroyed) return
       response.writeHead(status, {
@@ -126,18 +135,23 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
     const path = generating ? generationRoute : route
     const isPoll = request.method === "GET" && request.url.startsWith(path + "/")
     const isPost = request.method === "POST" && request.url === path
-    if (!isPoll && !isPost) return reply(404)
+    const cancelling = request.method === "POST" && request.url.startsWith(path + "/") && request.url.endsWith("/cancel")
+    if (!isPoll && !isPost && !cancelling) return reply(404)
     const ip = request.socket.remoteAddress
     const authorization = request.headers.authorization
     let owner
     if (typeof authorization === "string" && /^Bearer [A-Za-z0-9_-]{32,128}$/.test(authorization)) {
       const provided = digest(authorization.slice(7))
-      if (tokens.some(token => timingSafeEqual(token, provided))) owner = provided.toString("hex")
+      if (authorize?.(authorization.slice(7)) || tokens.some(token => timingSafeEqual(token, provided))) owner = provided.toString("hex")
     } else if (!authorization && allowLocal && isLoopback(ip)) {
       owner = ip
     }
     if (!owner) return reply(401)
 
+    const session = request.headers["x-paradox-session"]
+    if (session !== undefined && !/^[0-9a-f-]{36}$/.test(session)) return reply(400)
+    const account = owner
+    if (session) owner = digest(account + ":" + session).toString("hex")
     const time = now()
     if (time - windowStart >= windowMs) {
       windowStart = time
@@ -146,22 +160,32 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       generationCounts.clear()
       polling.clear()
     }
-    if (isPoll) {
-      const count = polling.get(owner) ?? 0
+    if (isPoll || cancelling) {
+      const count = polling.get(account) ?? 0
       if (count >= 180) return reply(429)
-      polling.set(owner, count + 1)
-      if (request.url === route + "/status") return reply(200, { service: "paradox-v2" })
+      polling.set(account, count + 1)
+      if (request.url === route + "/status") {
+        const model = health ? await health().catch(()=>"offline") : "unknown"
+        return reply(200, { service:"paradox-v2", version: 3, client:"1.5.1", generation:!!generate,
+          discussion:true, cancellation:true, model, busy:queue.busy })
+      }
+      if (cancelling) {
+        const job = jobs.get(request.url.slice(path.length + 1,-7))
+        if (!job || job.owner !== owner || job.generating !== generating) return reply(404)
+        if (job.status === 202) job.cancel()
+        return reply(200,{cancelled:true})
+      }
       const job = jobs.get(request.url.slice(path.length + 1))
       return job?.owner === owner && job.generating === generating ? reply(job.status, job.body) : reply(404)
     }
-    const count = counts.get(owner) ?? 0
-    if (count >= 12 || total >= 30 || running >= 5 ||
-      (generating && ((generationCounts.get(owner) ?? 0) >= 4))) return reply(429)
+    const count = counts.get(account) ?? 0
+    if (count >= 12 || total >= 30 ||
+      (generating && ((generationCounts.get(account) ?? 0) >= 4))) return reply(429)
     if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") return reply(415)
     if (Number(request.headers["content-length"]) > (generating ? 16384 : requestLimit)) return reply(413)
-    counts.set(owner, count + 1)
+    counts.set(account, count + 1)
     total++
-    if (generating) generationCounts.set(owner, (generationCounts.get(owner) ?? 0) + 1)
+    if (generating) generationCounts.set(account, (generationCounts.get(account) ?? 0) + 1)
     const data = await readInput(request, generating).catch(() => null)
     if (!data) return reply(400)
     if (!data.input) return reply(data.status)
@@ -176,16 +200,24 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
         return reply(202, { id })
       }
     }
-    if (running >= 5 || generatingNow > 0 || (generating && running > 0)) return reply(429)
-    running++
-    if (generating) generatingNow++
-
     const id = randomUUID()
     const job = { owner, inputKey, plainText, generating, status: 202, body: { id } }
+    const ready = generating && pool?.take(data.input)
+    function expire() {
+      setTimeout(() => jobs.delete(id), 60000).unref()
+    }
+    function fail() {
+      job.status = 504
+      job.body = { error: "review_unavailable" }
+      expire()
+    }
+    if (ready) return reply(200,ready)
+    job.cancel = queue.submit({ owner, priority: generating ? 3 : 1, run, fail })
+    if (!job.cancel) return reply(429)
     jobs.set(id, job)
     reply(job.status, job.body)
-    async function run() {
-      const signal = AbortSignal.timeout(generating ? 360_000 : timeoutMs)
+    async function run(cancel) {
+      const signal = AbortSignal.any([cancel, AbortSignal.timeout(generating ? 270_000 : timeoutMs)])
       try {
         if (generating) {
           const result = parseGeneratedDilemma(await generate(data.input, signal))
@@ -214,13 +246,12 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
         job.status = signal.aborted ? 504 : 502
       } finally {
         if (job.status !== 200) job.body = { error: "review_unavailable" }
-        running--
-        if (generating) generatingNow--
-        setTimeout(() => jobs.delete(id), 60_000).unref()
+        expire()
       }
     }
-    void run()
   })
+  if (pool && generate) replenish(server, queue, pool, generate)
+  return server
 }
 
 export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "gemma3:12b", transport = fetch } = {}) {
@@ -242,9 +273,9 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "gemm
       signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model, stream: false, think: false, ...(plainText ? {} : { format: replySchema }),
+        model, keep_alive: "15m", stream: false, think: false, ...(plainText ? {} : { format: replySchema }),
         messages: [{ role: "system", content: system }, ...messages],
-        options: { temperature: plainText ? 0.35 : 0.2, num_ctx: 12288, num_predict: plainText ? 200 : 130 },
+        options: { temperature: plainText ? 0.35 : 0.2, top_p: 0.9, top_k: 32, repeat_penalty: 1.06, num_ctx: background.length + JSON.stringify(messages).length < 2500 ? 3072 : 12288, num_predict: plainText ? 200 : 130 },
       }),
     })
     if (!response.ok) throw new Error("model_unavailable")

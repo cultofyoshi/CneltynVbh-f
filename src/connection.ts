@@ -209,3 +209,28 @@ export async function connectServer(code: string, inactive: () => boolean) {
     return "Проверь интернет и убедись, что на компьютере запущен PARADOX Онлайн."
   } finally { clearTimeout(timer) }
 }
+
+export async function checkConnection() {
+  const target = reviewPairing()
+  const url = target?.endpoint ?? (usbReviewAvailable ? "http://127.0.0.1:8766/v2/argument-review" : "")
+  if (!url) return "Требуется повторное подключение"
+  try {
+    const response = await reviewFetch(url + "/status", "GET", target ? { Authorization:"Bearer " + target.token } : {})
+    if ([401,403].includes(response.status)) return "Требуется повторное подключение"
+    if (response.status === 429) return "Сервер занят"
+    if (response.status === 404) return "Сервер необходимо обновить"
+    if (response.status !== 200) return "Сервер недоступен"
+    const data = response.json()
+    if (data?.service !== "paradox-v2" || data.version !== 3 || !data.generation || !data.discussion ||
+        !data.cancellation) return "Сервер необходимо обновить"
+    if (data.busy) return "Сервер занят"
+    if (data.model === "cold") return "Модель загрузится при первом запросе"
+    return data.model === "ready" ? "ИИ готов к работе" : "Сервер недоступен"
+  } catch (error) {
+    return /UnknownHost|network is unreachable/i.test(String(error)) ? "Нет подключения к интернету" : "Сервер недоступен"
+  }
+}
+
+export function cancelJob(endpoint: string, id: string, headers: Record<string,string>) {
+  void reviewFetch(endpoint + "/" + id + "/cancel", "POST", { ...headers, "Content-Type": "application/json" }, "{}").catch(() => {})
+}

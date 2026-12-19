@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 
 /** Only the authenticated PARADOX route, no redirects and no ambient credentials. */
 internal fun registerParadoxNetwork(engine: LecodesEngine) {
+    // A pairing code can be copied to another phone. Scope model jobs to this runtime.
+    val sessionId = java.util.UUID.randomUUID().toString()
     val handler = Handler(Looper.getMainLooper())
     val client = OkHttpClient.Builder()
         .protocols(listOf(Protocol.HTTP_1_1))
@@ -20,8 +22,8 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
         .followSslRedirects(false)
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
-    val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36})?")
-    val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/dilemma-generation(/[a-f0-9-]{36})?")
+    val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36}(/cancel)?)?")
+    val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/dilemma-generation(/[a-f0-9-]{36}(/cancel)?)?")
     val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim|invite|redeem|code)")
     engine.registerService("paradox.online") { _, _ ->
         Services.Instance(onCall = { call ->
@@ -36,7 +38,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
                     url.endsWith("/invite") || url.endsWith("/code") -> Regex("Bearer [a-f0-9]{48}").matches(auth)
                     else -> Regex("Bearer [a-f0-9]{64}").matches(auth)
                 }
-            val isPost = url.endsWith("/argument-review") || url.endsWith("/dilemma-generation")
+            val isPost = url.endsWith("/cancel") || url.endsWith("/argument-review") || url.endsWith("/dilemma-generation")
             if (call.method != "send" || (!isPair && ((!address.matches(url) && !generation.matches(url)) ||
                 !Regex("Bearer [a-f0-9]{48}").matches(auth) ||
                 isPost != payload.isNotEmpty() ||
@@ -44,6 +46,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
                 call.reject("invalid")
             } else {
                 val req = Request.Builder().url(url)
+                if (!isPair) req.header("X-Paradox-Session", sessionId)
                 if (auth.isNotEmpty()) req.header("Authorization", auth)
                 if (payload.isNotEmpty()) {
                     if (address.matches(url)) req.header("X-Paradox-Reply-Format", "text")

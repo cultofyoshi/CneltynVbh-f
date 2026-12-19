@@ -59,6 +59,20 @@ export function parseGeneratedContent(value: unknown): GeneratedContent | null {
   return { ...content, category: value.category }
 }
 
+export function classifyPositions(a: string, b: string): Dilemma["philosophy"] {
+  const truth = /сказать правду|рассказать правду|честно признаться|открыто признать/i
+  const care = /уберечь от боли|пощадить чувства|защитить от страданий|не ранить/i
+  const duty = /сдержать обещание|выполнить обязательств|исполнить долг/i
+  const autonomy = /свобод[уы] выбора|самому решать|право решать самому/i
+  if ([a,b].some(text => /(?:^|\s)(?:не|нельзя|отказаться)\s+(?:сказать|рассказать|честно|открыто|сдержать|выполнить|исполнить)|отнять свободу/i.test(text))) return null
+  const matches = (x: RegExp, y: RegExp) => x.test(a) && !y.test(a) && y.test(b) && !x.test(b)
+  if (matches(truth,care)) return {axis:"honesty", A:"honesty", B:"care"}
+  if (matches(care,truth)) return {axis:"honesty", A:"care", B:"honesty"}
+  if (matches(duty,autonomy)) return {axis:"autonomy", A:"commitments", B:"autonomy"}
+  if (matches(autonomy,duty)) return {axis:"autonomy", A:"autonomy", B:"commitments"}
+  return null
+}
+
 export function parseGeneratedDilemma(value: unknown): GeneratedDilemma | null {
   if (!isObject(value) || value.source !== "ai" || value.schemaVersion !== 1 ||
     typeof value.id !== "string" || !/^ai-[a-f0-9-]{36}$/.test(value.id) ||
@@ -68,7 +82,7 @@ export function parseGeneratedDilemma(value: unknown): GeneratedDilemma | null {
   if (!content || value.contentFingerprint !== contentFingerprint(content.situation + " " + content.question)) return null
   return Object.freeze({ ...content, id: value.id, source: "ai", createdAt: value.createdAt,
     generationMode: value.generationMode as GenerationMode, difficulty: value.difficulty as GenerationDepth,
-    schemaVersion: 1, contentFingerprint: value.contentFingerprint as string, philosophy: null })
+    schemaVersion: 1, contentFingerprint: value.contentFingerprint as string, philosophy: value.philosophy ? classifyPositions(content.positionA,content.positionB) : null })
 }
 
 export function isGeneratedDilemma(value: Dilemma): value is GeneratedDilemma {

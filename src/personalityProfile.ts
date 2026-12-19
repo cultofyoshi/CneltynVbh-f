@@ -116,11 +116,7 @@ export function mirrorObservations(profile: ReturnType<typeof buildPersonalityPr
   }
 
   for (const item of profile.preferenceObservations.slice(0, 3 - observations.length)) {
-    observations.push(`${item.text} Дилеммы ${dilemmaNumbers(item.dilemmaIds)}.`)
+    observations.push(`${item.text} Дилеммы ${item.dilemmaIds.map(revisedLabel).join(", ")}.`)
   }
   return observations
-}
-
-function dilemmaNumbers(ids: readonly string[]): string {
-  return ids.map(id => "№" + id).join(", ")
 }

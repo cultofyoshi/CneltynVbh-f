@@ -1,7 +1,15 @@
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto"
 import { createServer } from "node:http"
 
-export function pairingService(secret, now = Date.now) {
+export function pairingService(secret, now = Date.now, isolated = false) {
+  const issued = new Set()
+  function issueAccess() {
+    if (!isolated) return {secret}
+    const token = randomBytes(24).toString("hex")
+    if (issued.size >= 128) issued.delete(issued.values().next().value)
+    issued.add(token)
+    return {secret:token}
+  }
   let shortCode, host = ""
   function issueCode() {
     shortCode={value:String(randomInt(10000000,100000000)),until:now()+300000,left:5}
@@ -31,12 +39,13 @@ export function pairingService(secret, now = Date.now) {
         return reply(401)
       }
       shortCode = undefined
-      return reply(200,{secret})
+      return reply(200,issueAccess())
     }
     if (req.url === "/pair/invite" || req.url === "/pair/code") {
       const expected = Buffer.from("Bearer " + secret)
       const supplied = Buffer.from(req.headers.authorization || "")
-      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return reply(401)
+      if (!issued.has(/^Bearer ([0-9a-f]{48})$/.exec(req.headers.authorization)?.[1]) &&
+          (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))) return reply(401)
       if (req.url === "/pair/code") return reply(200,issueCode())
       if ([...tickets.values()].filter(t=>t.invite).length >= 12) return reply(429)
       const id = randomBytes(32).toString("hex")
@@ -58,7 +67,7 @@ export function pairingService(secret, now = Date.now) {
     if (!item) return reply(410)
     if (!item.approved) return reply(202)
     tickets.delete(id)
-    return reply(200,{secret})
+    return reply(200,issueAccess())
   }
   const admin = createServer({requestTimeout:10000}, async (req,res)=>{
     const done = (status, text) => {
@@ -124,5 +133,5 @@ issue()
     item.approved = true
     done(200,"Доступ подтверждён. Вернись в приложение на телефоне. Эту вкладку можно закрыть.")
   })
-  return {admin, handle, csrf, setHost(name){ if(/^[a-z0-9-]{1,63}$/.test(name)) host=name }}
+  return {admin, handle, csrf, authorize:token=>issued.has(token), setHost(name){ if(/^[a-z0-9-]{1,63}$/.test(name)) host=name }}
 }

@@ -1,5 +1,5 @@
 import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
-import { isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
+import { checkConnection, isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
 import { classicMemory, generatedLibrary, personalityMemory, recentGenerated } from "./src/personalityMemoryRuntime"
 import { generateDilemma, personalizationSummary, type GenerationRequest, type GenerationResult } from "./src/dilemmaGeneration"
@@ -1218,10 +1218,19 @@ function openConnection() {
     if (error) { message.value = error; return }
     input.value = ""
     paired.value = true
+    server.value = pairedServer()?.endpoint.split("/")[2].split(".")[0] ?? server.value
     message.value = "Связь с сервером проверена. Теперь можно выбрать дилемму."
   }
   Router.push(page("connection", UIColumn(
     heading("Подключение ИИ"),
+    action("Проверить подключение", "ai-status", async () => {
+      if (busy.value) return
+      busy.value = true
+      message.value = "Проверяем подключение…"
+      const status = await checkConnection()
+      if (!closed) message.value = status
+      busy.value = false
+    }),
     UIColumn(() => [caption(paired.value ? "Личный код сохранён на устройстве" : "Подключение по коду не настроено")]),
     UIColumn(() => paired.value ? [
       action("Получить код на телефоне", "mobile-code", async () => {
@@ -1301,6 +1310,8 @@ function saveGeneratedAction(dilemma: GeneratedDilemma) {
   const saved = signal("")
   return UIColumn(() => saved.value === "accepted" ? [caption("Сохранено в «Моих дилеммах»")] : [
     ...(saved.value ? [caption("Доступно в текущем сеансе. Можно повторить сохранение.")] : []),
+    ...(generationReasons.has(dilemma.id) ? [action("Почему эта дилемма?", "ai-why", () =>
+      Router.push(page("ai-reason", UIColumn(heading("Почему эта дилемма?"), body(generationReasons.get(dilemma.id)!))), transition))] : []),
     action(saved.value ? "Повторить сохранение" : "Сохранить на потом", "ai-bookmark", () => {
       const result = generatedLibrary.save(dilemma)
       if (result.outcome !== "invalid") saved.value = result.persistence
@@ -1343,13 +1354,18 @@ function openGeneratedLibrary() {
   ).style({ gap: 12 }), { footer: deletionNotice(notice) }).onOpen(refresh), transition)
 }
 
+let personalTurn = 0
+const generationReasons = new Map<string,string>()
+
 function openGenerationRequest(options: GenerationRequest, replace = false) {
   const status = signal<Exclude<GenerationResult["kind"], "success"> | "waiting">("waiting")
   const pulse = signal("…")
   let generation = 0
   let started = false
+  let cancelRemote: (() => void) | undefined
   let animation: ReturnType<typeof setTimeout>
   const errors = {
+    outdated: "Сервер необходимо обновить.",
     unconfigured: "Подключи ИИ, чтобы создавать дилеммы.",
     access: "Подключение больше не действует. Проверь код подключения.",
     limited: "Сервер занят или достигнут лимит. Попробуй немного позже.",
@@ -1373,10 +1389,23 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const result = await generateDilemma({ ...options, recentTopics: unique.slice(0, 10).map(item => ({
       title: item.title, question: item.question, fingerprint: item.contentFingerprint,
-    })) }, () => current !== generation)
+    })) }, () => current !== generation, cancel => {
+      if (current === generation) cancelRemote = cancel
+      else cancel()
+    })
+    if (current === generation) cancelRemote = undefined
     if (current !== generation) return
     clearTimeout(animation)
     if (result.kind === "success") {
+      const strategy = options.personalization?.strategy
+      if (strategy) {
+        personalTurn++
+        generationReasons.set(result.dilemma.id, strategy === "boundary"
+          ? "Мы попросили проверить цену принципа, который ты выбирал несколько раз."
+          : strategy === "revision" ? "Мы выбрали тему, в которой ты пересматривал решение."
+          : "Мы предложили одну из тем, к которым ты обращался реже.")
+        if (generationReasons.size > 20) generationReasons.delete([...generationReasons.keys()][0])
+      }
       recentGenerated.save(result.dilemma)
       const recent = recentGenerated.getAll()
       if (recent.length > 10) recentGenerated.remove(recent[0].id)
@@ -1388,7 +1417,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
       heading("Создаём дилемму"),
       caption("ИИ подбирает ситуацию с двумя обоснованными решениями."),
       wrappedText(pulse.value).style({ fontSize: 24, color: accentText }),
-      action("Отменить", "ai-cancel", popScreen),
+      action(options.personalization ? "Отозвать согласие и отменить" : "Отменить", "ai-cancel", popScreen),
     ] : [
       heading("Дилемма пока не готова"), validationText(errors[status.value]),
       action("Попробовать снова", "ai-retry", () => { if (status.value !== "waiting") void run() }, true),
@@ -1396,7 +1425,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
       action("Открыть готовые дилеммы", "ai-fallback", () => openOnlineQuestions("dilemma")),
     ]).style({ gap: 12 }),
   )).onOpen(() => { if (!started) { started = true; void run() } })
-    .onClose(() => { generation++; clearTimeout(animation) })
+    .onClose(() => { generation++; cancelRemote?.(); clearTimeout(animation) })
   if (replace) Router.replace(screen, transition)
   else Router.push(screen, transition)
 }
@@ -1420,7 +1449,7 @@ function openCreateDilemma() {
     ).style({ gap: 10 })).onOpen(field.restore), transition)
   }
   function personalized() {
-    const summary = personalizationSummary(personalityMemory.getAll())
+    const summary = personalizationSummary(personalityMemory.getAll(), personalTurn)
     Router.push(page("ai-personalization", UIColumn(
       intro("Для меня", "Сервер получит сводку без текстов ответов: число прохождений и пересмотров, редко выбранные категории и повторяющиеся принципы. Недавние вопросы используются для проверки повторов."),
       action("Разрешить и создать", "ai-consent", () => {
