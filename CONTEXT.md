@@ -2,7 +2,7 @@
 
 ## 1.5.2 Cloud Edition
 
-Ветка feature/cloud-ai-1.5.2 от 1154a9c. Worker paradox-api использует D1 paradox-cloud-db и Workers AI. Владелец подтвердил Workers Free. Публичный адрес не выдаёт доступа без приглашения. Действующий Samsung подключён к облаку, старый способ через Ollama доступен отдельно. Обратная совместимость истории сохраняется. См. CLOUD_SETUP.md, CLOUD_ADMIN.md и CLOUD_AI_REPORT.md. Отдельное подтверждение нужно для GitHub и релиза. При следующей публикации обновить ссылки README на проверенный файл.
+Ветка feature/cloud-ai-1.5.2 от 1154a9c. Worker paradox-api использует D1 paradox-cloud-db и Workers AI. Владелец подтвердил Workers Free. Публичный адрес не выдаёт доступа без приглашения. Действующий Samsung подключён к облаку, старый способ через Ollama доступен отдельно. Обратная совместимость истории сохраняется. См. CLOUD_SETUP.md, CLOUD_ADMIN.md и CLOUD_AI_REPORT.md. Тег выпуска — android-v1.5.2-debug. [APK 1.5.2](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.2-debug/paradox-1.5.2-26-debug.apk).
 
 Этап 1.5.1 основан на d3988c5. Ветка feature/ai-quality-1.5.1. Основная модель Gemma 3 12B, версия Android-приложения 1.5.1 (versionCode 25). Результаты замеров и редакционная оценка в AI_QUALITY_REPORT.md. Согласие на сводку действует на текущую генерацию. При недостатке данных «Для меня» запускает обычную генерацию. Тег тестовой сборки — android-v1.5.1-debug.
 
