@@ -2,7 +2,7 @@
 
 ## 1.6.0 · Последствия
 
-Ветка feature/consequences-1.6.0 от origin/main a5d3a2b. Действующий Worker поддерживает 1.5.2 и /v2/stories. На Samsung установлена 1.6.0 (27). GitHub и релиз ожидают отдельного подтверждения. Сохранены 35 дилемм, 14 классических экспериментов, предыдущие схемы, токены и закладки. Основные точки входа storyHome, readStory, storyWaiting, analysisPage в main.ts. Для продолжения см. [отчёт](CONSEQUENCES_REPORT.md), TASKS.md и CLOUD_ADMIN.md. Не публиковать cloud/private и ключи. Следующий приоритет — независимая проверка смысловой последовательности, особенно в длинных ветках.
+Ветка feature/consequences-1.6.0 от origin/main a5d3a2b. Действующий Worker поддерживает 1.5.2 и /v2/stories. На Samsung установлена 1.6.0 (27). Публикация одобрена. [Тестовый релиз Android 1.6.0](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.0-debug). Сохранены 35 дилемм, 14 классических экспериментов, предыдущие схемы, токены и закладки. Основные точки входа storyHome, readStory, storyWaiting, analysisPage в main.ts. Для продолжения см. [отчёт](CONSEQUENCES_REPORT.md), TASKS.md и CLOUD_ADMIN.md. Не публиковать cloud/private и ключи. Следующий приоритет — независимая проверка смысловой последовательности, особенно в длинных ветках.
 
 
 ## 1.5.2 Cloud Edition

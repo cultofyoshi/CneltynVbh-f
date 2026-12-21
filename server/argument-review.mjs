@@ -116,7 +116,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       polling.set(account, count + 1)
       if (request.url === route + "/status") {
         const model = health ? await health().catch(()=>"offline") : "unknown"
-        return reply(200, { service:"paradox-v2", version: 3, client:"1.5.2", generation:!!generate,
+        return reply(200, { service:"paradox-v2", version: 3, client:"1.6.0", generation:!!generate,
           stories:!!stories,discussion:true, cancellation:true, model, busy:queue.busy })
       }
       if (cancelling) {
