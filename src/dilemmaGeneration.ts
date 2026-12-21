@@ -1,3 +1,4 @@
+import {isCloud,cloudRequest} from "./cloud.ts"
 import { cancelJob, reviewPairing, reviewFetch } from "./connection.ts"
 import { categoryTitles, type Category } from "./dilemmas.ts"
 import { parseGeneratedDilemma, type GeneratedDilemma, type GenerationDepth, type GenerationMode } from "./generatedDilemmas.ts"
@@ -32,7 +33,7 @@ export type GenerationRequest = {
   recentTopics?: { title: string; question: string; fingerprint: string }[];
   personalization?: ReturnType<typeof personalizationSummary>;
 }
-type Failure = "outdated" | "unconfigured" | "access" | "limited" | "network" | "service" | "timeout" | "cancelled"
+type Failure = "outdated" | "unconfigured" | "access" | "limited" | "daily" | "network" | "service" | "timeout" | "cancelled"
 export type GenerationResult = { kind: "success"; dilemma: GeneratedDilemma } | { kind: Failure }
 
 const usb = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
@@ -49,7 +50,7 @@ export async function generateDilemma(input: GenerationRequest, inactive: () => 
   })
   async function send(): Promise<GenerationResult> {
     try {
-      let response = await reviewFetch(endpoint, "POST", { ...headers, "Content-Type": "application/json" }, JSON.stringify(input))
+      let response = isCloud(endpoint) ? await cloudRequest(endpoint, JSON.stringify(input), () => expired || inactive(), registerCancel) : await reviewFetch(endpoint, "POST", { ...headers, "Content-Type": "application/json" }, JSON.stringify(input))
       if (response.status === 202) {
         const id = response.json()?.id
         if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id)) return { kind: "service" }
@@ -85,7 +86,8 @@ export async function generateDilemma(input: GenerationRequest, inactive: () => 
       if (inactive()) return { kind: "cancelled" }
       if (response.status === 401 || response.status === 403) return { kind: "access" }
       if (response.status === 404) return { kind: "outdated" }
-      if (response.status === 429) return { kind: "limited" }
+      if (response.status === 460) return { kind: "daily" }
+    if (response.status === 429) return { kind: "limited" }
       if (response.status === 504) return { kind: "timeout" }
       if (response.status === 0) return { kind: "network" }
       if (response.status !== 200) return { kind: "service" }

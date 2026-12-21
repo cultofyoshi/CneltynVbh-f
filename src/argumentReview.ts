@@ -1,3 +1,4 @@
+import {isCloud,cloudRequest} from "./cloud.ts"
 import { cancelJob, reviewPairing, reviewFetch } from "./connection.ts"
 
 export type ReviewInput = {
@@ -39,7 +40,7 @@ export function parseQwenReply(value: unknown): QwenReply | null {
 
 export type ReviewResult =
   | { kind: "success"; reply: { text: string } }
-  | { kind: "network" | "limited" | "service" | "unconfigured" | "timeout" | "expired" | "access" }
+  | { kind: "network" | "limited" | "daily" | "service" | "unconfigured" | "timeout" | "expired" | "access" }
 
 const fallback = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
 
@@ -60,7 +61,7 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
   async function send(): Promise<ReviewResult> {
     let response: Awaited<ReturnType<typeof reviewFetch>>
     try {
-      response = await reviewFetch(endpoint, "POST",
+      response = isCloud(endpoint) ? await cloudRequest(endpoint, JSON.stringify(input), () => expired || inactive()) : await reviewFetch(endpoint, "POST",
         { ...headers, "Content-Type": "application/json", [dialogueReplyHeader]: dialogueReplyFormat },
         JSON.stringify(input))
       if (response.status === 202) {
@@ -81,6 +82,7 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
     if (response.status === 0) return { kind: "network" }
     if (response.status === 401 || response.status === 403) return { kind: "access" }
     if (response.status === 409) return { kind: "expired" }
+    if (response.status === 460) return { kind: "daily" }
     if (response.status === 429) return { kind: "limited" }
     if (response.status === 504) return { kind: "timeout" }
     if (response.status !== 200) return { kind: "service" }

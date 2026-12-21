@@ -12,7 +12,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Only the authenticated PARADOX route, no redirects and no ambient credentials. */
-internal fun registerParadoxNetwork(engine: LecodesEngine) {
+internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.content.Context) {
     // A pairing code can be copied to another phone. Scope model jobs to this runtime.
     val sessionId = java.util.UUID.randomUUID().toString()
     val handler = Handler(Looper.getMainLooper())
@@ -22,6 +22,10 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
         .followSslRedirects(false)
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
+    val cloud = CloudAccess(context)
+    val cloudClient = client.newBuilder().retryOnConnectionFailure(false)
+        .readTimeout(55,TimeUnit.SECONDS).callTimeout(58,TimeUnit.SECONDS).build()
+    val pending = java.util.concurrent.ConcurrentHashMap<String,Call>()
     val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36}(/cancel)?)?")
     val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/dilemma-generation(/[a-f0-9-]{36}(/cancel)?)?")
     val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim|invite|redeem|code)")
@@ -39,7 +43,52 @@ internal fun registerParadoxNetwork(engine: LecodesEngine) {
                     else -> Regex("Bearer [a-f0-9]{64}").matches(auth)
                 }
             val isPost = url.endsWith("/cancel") || url.endsWith("/argument-review") || url.endsWith("/dilemma-generation")
-            if (call.method != "send" || (!isPair && ((!address.matches(url) && !generation.matches(url)) ||
+            if (call.method == "cloud") {
+                val path = url
+                val requestId = args.optString(3, "")
+                val activate = path == "/v2/activate"
+                val get = path.endsWith("/status") || path.endsWith("/limits")
+                try {
+                    require(payload.length <= 65536 && get == payload.isEmpty())
+                    val req = Request.Builder().url(cloud.url(path)).header("X-Paradox-Version","3")
+                    if (activate) {
+                        require(Regex("[a-f0-9]{32}").matches(auth))
+                        req.header("Authorization","Invite " + auth)
+                    } else {
+                        require(auth.isEmpty())
+                        req.header("Authorization","Bearer " + cloud.read())
+                    }
+                    if (requestId.isNotEmpty()) {
+                        require(Regex("[a-f0-9-]{36}").matches(requestId))
+                        req.header("X-Request-Id",requestId)
+                    }
+                    if (path.endsWith("/cancel")) pending.remove(path.split("/")[3])?.cancel()
+                    if (!get) req.post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    val task = cloudClient.newCall(req.build())
+                    if (requestId.isNotEmpty()) pending[requestId]=task
+                    task.enqueue(object : Callback {
+                        override fun onFailure(c: Call, e: IOException) {
+                            pending.remove(requestId,c)
+                            handler.post { call.reject("network") }
+                        }
+                        override fun onResponse(c: Call, response: Response) {
+                            pending.remove(requestId,c)
+                            try {
+                                val result=response.use {
+                                    var data=it.peekBody(16384L).string()
+                                    if (activate) {
+                                        if (it.isSuccessful) cloud.save(JSONObject(data).getString("token"))
+                                        data="{}"
+                                    }
+                                    if (path=="/v2/revoke" && (it.isSuccessful || it.code==401)) cloud.forget()
+                                    JSONObject().put("status",it.code).put("data",data).toString()
+                                }
+                                handler.post { call.resolve(result) }
+                            } catch (_: Exception) { handler.post { call.reject("unavailable") } }
+                        }
+                    })
+                } catch (_: Exception) { call.reject("unavailable") }
+            } else if (call.method != "send" || (!isPair && ((!address.matches(url) && !generation.matches(url)) ||
                 !Regex("Bearer [a-f0-9]{48}").matches(auth) ||
                 isPost != payload.isNotEmpty() ||
                 payload.length > 65536))) {

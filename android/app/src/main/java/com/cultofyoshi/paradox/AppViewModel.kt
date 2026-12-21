@@ -22,7 +22,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var screen = java.lang.ref.WeakReference<Activity>(null)
 
     init {
-        registerParadoxNetwork(engine)
+        registerParadoxNetwork(engine, application)
         engine.registerService("paradox.connectionPage") { _, _ ->
             io.letary.lecodes.services.Services.Instance(onCall = { call ->
                 val code = call.args.optString(0)

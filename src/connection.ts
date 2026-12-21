@@ -1,3 +1,4 @@
+import {cloudActive,cloudPair,selectProvider} from "./cloud.ts"
 let service: Service | undefined
 export const usbReviewAvailable = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl
   === "http://127.0.0.1:8766/v2/argument-review"
@@ -12,7 +13,7 @@ export function isUsbReviewSelected() {
 }
 
 export function reviewPairing() {
-  return preferUsbReview ? null : pairedServer()
+  return preferUsbReview ? null : cloudActive() ? cloudPair : pairedServer()
 }
 export async function reviewFetch(url: string, method: "POST" | "GET", headers: Record<string,string>, body?: string) {
   if ((headers.Authorization || url.endsWith("/pair/start")) && typeof Service !== "undefined" && Service.isSupported("paradox.online")) {
@@ -166,6 +167,7 @@ export function forgetPairing() {
 function savePairing(code: string) {
     try {
       localStorage.setItem(key, code.trim())
+      selectProvider(false)
       if (localStorage.getItem(key) !== code.trim()) return "Не удалось сохранить подключение."
     } catch { return "На устройстве не удалось сохранить код." }
     return ""
@@ -211,7 +213,7 @@ export async function connectServer(code: string, inactive: () => boolean) {
 }
 
 export async function checkConnection() {
-  const target = reviewPairing()
+  const target = preferUsbReview ? null : pairedServer()
   const url = target?.endpoint ?? (usbReviewAvailable ? "http://127.0.0.1:8766/v2/argument-review" : "")
   if (!url) return "Требуется повторное подключение"
   try {

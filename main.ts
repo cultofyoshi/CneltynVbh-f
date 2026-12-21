@@ -1,3 +1,4 @@
+import { cloudActive, selectProvider, cloudStatus, hasCloudAccess, activateCloud, revokeCloud, dailyMessage, cloudLabel } from "./src/cloud"
 import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { checkConnection, isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
@@ -311,6 +312,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
   const errors = {
     access: "Личный код отклонён. Проверь подключение в разделе «Онлайн».",
     network: "Связь прервалась. Можно повторить запрос или завершить обсуждение.",
+    daily: dailyMessage,
     limited: "Слишком много запросов. Попробуй немного позже.",
     expired: "Срок диалога истёк. Начни заново с исходного аргумента. Набранная реплика останется в поле.",
     service: "Модель пока недоступна. Попробуй ещё раз или вернись к аргументу.",
@@ -329,7 +331,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
     heading("Обсуждение с ИИ"),
     UIColumn(() => {
       if (!consent.value) return [
-        caption(pairedServer() && !isUsbReviewSelected() ? "Условие и реплики диалога пройдут через Cloudflare на подключённый компьютер. История останется на телефоне." : "На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
+        caption(cloudActive() && !isUsbReviewSelected() ? cloudPrivacy : pairedServer() && !isUsbReviewSelected() ? "Условие и реплики диалога пройдут через Cloudflare на подключённый компьютер. История останется на телефоне." : "На сервер уйдут только данные ниже и реплики этого диалога. В историю попадёт только твой собственный ответ после сохранения."),
         textBlock("Вопрос", context.question, "review-question"),
         ...(context.position ? [textBlock("Твоя позиция", context.position, "review-position")] : []),
         textBlock("Твой аргумент", argument, "review-answer"),
@@ -361,6 +363,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
       const available = error !== "unconfigured"
       return [
         ...(error ? [validationText(errors[error]).named("review-error")] : []),
+        ...(error && cloudActive() ? [action("Собственный сервер","review-own",openOwnConnection),action("Продолжить без ИИ","review-offline",returnToArgument)] : []),
         ...(transcript.value.length >= maxDialogueReplies * 2
           ? [caption("Достигнут предел обсуждения. Вернись к своему аргументу.")]
           : available ? (error
@@ -1173,7 +1176,77 @@ function openPairRequest(onPaired: () => void) {
   ).style({gap:16})).onClose(() => { generation++ }),transition)
 }
 
+const cloudPrivacy = "Для работы облачного ИИ текст текущего обсуждения будет отправляться на сервер Cloudflare. История ответов останется на твоём устройстве."
+
+function connectionLabel() {
+  if (isUsbReviewSelected()) return "Отладка по USB"
+  if (cloudActive()) return cloudLabel()
+  return pairedServer() ? "Собственный сервер подключён" : "Нет подключения"
+}
+
 function openConnection() {
+  const status = signal(connectionLabel())
+  Router.push(page("provider", UIColumn(
+    intro("Подключение ИИ","Выбери, где будут обрабатываться твои запросы"),
+    UIColumn(() => [body(status.value)]),
+    action(infoCard("Облачный ИИ", caption("Работает через интернет без включённого компьютера")), "choose-cloud", openCloud),
+    action(infoCard("Собственный сервер", caption("Используй свою нейросеть через Ollama")), "choose-own", openOwnConnection),
+  ).style({gap:14})).onOpen(()=>{status.value=connectionLabel()}),transition)
+}
+
+function openCloud() {
+  const authorized = signal(hasCloudAccess())
+  const consent = signal(authorized.value)
+  const message = signal("")
+  const busy = signal(false)
+  const code = UIInput().named("cloud-code").style({type:"password",placeholder:"Код приглашения",
+    fontSize:17,minHeight:54,px:12,py:10,bgColor:surfaceColor,color:primaryText,
+    placeholderColor:mutedColor,borderRadius:12,keyboardShrink:true})
+  async function perform(task:()=>Promise<string>) {
+    if (busy.value) return
+    busy.value=true
+    message.value="Подключаемся…"
+    try {
+      message.value=await task()
+      authorized.value=hasCloudAccess()
+    } catch { message.value="Нет связи с облаком. Проверь интернет и попробуй снова." }
+    finally {busy.value=false}
+  }
+  function connect() {
+    void perform(async ()=>{
+      if (!authorized.value) {
+        code.blur()
+        const error=await activateCloud(code.value)
+        if(error) return error
+        code.value=""
+      }
+      useUsbReview(false)
+      if(!selectProvider(true)) return "Не удалось выбрать облако."
+      return await cloudStatus()
+    })
+  }
+  Router.push(page("cloud",UIColumn(
+    intro("Облачный ИИ",cloudPrivacy),
+    caption("Для создания дилеммы отправляются тема, глубина и недавние вопросы для исключения повторов. Сводка для персонализации — только с твоего согласия."),
+    UIColumn(()=>!consent.value ? [
+      action("Продолжить","cloud-consent",()=>{consent.value=true},true),
+      action("Отказаться","cloud-decline",popScreen)
+    ] : authorized.value ? [
+      body(connectionLabel()),
+      action("Использовать облако","cloud-use",connect,true),
+      action("Проверить подключение","cloud-status",()=>void perform(cloudStatus)),
+      deleteAction("Отключить облачный доступ","cloud-revoke",()=>void perform(revokeCloud))
+    ] : [
+      caption("Вставь одноразовый код владельца. Он действует 10 минут."),code,
+      action("Активировать приглашение","cloud-activate",connect,true)
+    ]).style({gap:12}),
+    UIColumn(()=>message.value ? [body(message.value).named("cloud-message")] : []),
+    action("Собственный сервер","cloud-own",openOwnConnection),
+    action("Продолжить без ИИ","cloud-offline",openOffline)
+  ).style({gap:14})),transition)
+}
+
+function openOwnConnection() {
   const usbSelected = signal(isUsbReviewSelected())
   const paired = signal(!!pairedServer())
   const message = signal("")
@@ -1222,7 +1295,8 @@ function openConnection() {
     message.value = "Связь с сервером проверена. Теперь можно выбрать дилемму."
   }
   Router.push(page("connection", UIColumn(
-    heading("Подключение ИИ"),
+    heading("Собственный сервер"),
+    UIColumn(()=>paired.value ? [action("Использовать свой сервер","own-select",()=>{useUsbReview(false); selectProvider(false); message.value=connectionLabel()},true)] : []),
     action("Проверить подключение", "ai-status", async () => {
       if (busy.value) return
       busy.value = true
@@ -1368,6 +1442,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
     outdated: "Сервер необходимо обновить.",
     unconfigured: "Подключи ИИ, чтобы создавать дилеммы.",
     access: "Подключение больше не действует. Проверь код подключения.",
+    daily: dailyMessage,
     limited: "Сервер занят или достигнут лимит. Попробуй немного позже.",
     network: "Не удалось связаться с сервером.",
     service: "Не удалось создать подходящую дилемму. Попробуй ещё раз.",
@@ -1422,6 +1497,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
       heading("Дилемма пока не готова"), validationText(errors[status.value]),
       action("Попробовать снова", "ai-retry", () => { if (status.value !== "waiting") void run() }, true),
       action("Подключение ИИ", "ai-connect", openConnection),
+      ...(cloudActive() ? [action("Собственный сервер","ai-own",openOwnConnection),action("Продолжить без ИИ","ai-offline",openOffline)] : []),
       action("Открыть готовые дилеммы", "ai-fallback", () => openOnlineQuestions("dilemma")),
     ]).style({ gap: 12 }),
   )).onOpen(() => { if (!started) { started = true; void run() } })
@@ -1452,11 +1528,9 @@ function openCreateDilemma() {
     const summary = personalizationSummary(personalityMemory.getAll(), personalTurn)
     Router.push(page("ai-personalization", UIColumn(
       intro("Для меня", "Сервер получит сводку без текстов ответов: число прохождений и пересмотров, редко выбранные категории и повторяющиеся принципы. Недавние вопросы используются для проверки повторов."),
-      action("Разрешить и создать", "ai-consent", () => {
-        if (!summary.rareCategories.length && !summary.preferences.length) {
-          openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }, true)
-        } else openGenerationRequest({ mode: "personalized", difficulty: difficulty.value, personalization: summary }, true)
-      }, true),
+      ...(summary.strategy ? [action("Разрешить и создать", "ai-consent", () => {
+        openGenerationRequest({ mode: "personalized", difficulty: difficulty.value, personalization: summary }, true)
+      }, true)] : [caption("Чтобы подобрать вопрос лично для тебя, ответь на три разные дилеммы.")]),
       action("Создать без персонализации", "ai-no-consent", () =>
         openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }, true)),
     ).style({ gap: 12 })), transition)
@@ -1476,7 +1550,7 @@ function openCreateDilemma() {
 }
 
 function openOnline() {
-  const paired = signal(!!pairedServer())
+  const paired = signal(connectionLabel())
   Router.push(page("online", UIColumn(
     intro("Онлайн", "Сформулируй свою мысль, обсуди её с ИИ и реши, что изменить в ответе."),
     action(infoCard("Создать с ИИ", caption("Получи новую дилемму, созданную специально для тебя")),
@@ -1486,10 +1560,9 @@ function openOnline() {
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
     action(infoCard("Популярные дилеммы", caption("Мысленный эксперимент со свободным ответом")), "online-classics", () => openOnlineQuestions("classic"))
       .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
-    UIColumn(() => [action(infoCard("Подключение ИИ", caption(paired.value
-      ? "Через интернет · код сохранён" : "Ввести код для работы без USB")), "open-connection", openConnection)]),
+    UIColumn(() => [action(infoCard("Подключение ИИ", caption(paired.value)), "open-connection", openConnection)]),
     caption("ИИ подключается по твоему запросу. Можно пройти весь путь самостоятельно."),
-  ).style({ gap: 14 })).onOpen(() => { paired.value = !!pairedServer() }), transition)
+  ).style({ gap: 14 })).onOpen(() => { paired.value = connectionLabel() }), transition)
 }
 
 const homeInk = "#162C2D"
