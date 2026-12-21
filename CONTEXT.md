@@ -1,5 +1,10 @@
 # PARADOX — контекст для продолжения разработки
 
+## 1.6.0 · Последствия
+
+Ветка feature/consequences-1.6.0 от origin/main a5d3a2b. Действующий Worker поддерживает 1.5.2 и /v2/stories. На Samsung установлена 1.6.0 (27). GitHub и релиз ожидают отдельного подтверждения. Сохранены 35 дилемм, 14 классических экспериментов, предыдущие схемы, токены и закладки. Основные точки входа storyHome, readStory, storyWaiting, analysisPage в main.ts. Для продолжения см. [отчёт](CONSEQUENCES_REPORT.md), TASKS.md и CLOUD_ADMIN.md. Не публиковать cloud/private и ключи. Следующий приоритет — независимая проверка смысловой последовательности, особенно в длинных ветках.
+
+
 ## 1.5.2 Cloud Edition
 
 Ветка feature/cloud-ai-1.5.2 от 1154a9c. Worker paradox-api использует D1 paradox-cloud-db и Workers AI. Владелец подтвердил Workers Free. Публичный адрес не выдаёт доступа без приглашения. Действующий Samsung подключён к облаку, старый способ через Ollama доступен отдельно. Обратная совместимость истории сохраняется. См. CLOUD_SETUP.md, CLOUD_ADMIN.md и CLOUD_AI_REPORT.md. Тег выпуска — android-v1.5.2-debug. [APK 1.5.2](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.2-debug/paradox-1.5.2-26-debug.apk).

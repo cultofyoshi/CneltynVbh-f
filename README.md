@@ -1,5 +1,22 @@
 # PARADOX
 
+## Последствия · Android 1.6.0 (27)
+
+Ты переводишь тревогу по пятнам чернил. Доверишься прибору или собственному голосу? В следующей главе придётся жить с результатом этого решения.
+
+Открой **Онлайн → Последствия**. Пройди три или пять глав. Можно выбрать действие, предложить своё и объяснить мотив. После финала обсуди решения с ИИ или вернись к развилке. Новая ветка сохранится рядом с исходной. Истории и разбор доступны для чтения на устройстве. Для создания новых событий нужен подключённый ИИ.
+
+| Начало | Глава | Решение |
+|---|---|---|
+| <img src="docs/screenshots/consequences/start.png" width="210" alt="Начало истории"> | <img src="docs/screenshots/consequences/chapter.png" width="210" alt="Бюро непереводимых смыслов"> | <img src="docs/screenshots/consequences/choice.png" width="210" alt="Три способа ответить"> |
+
+| Последствие | Разбор | Развилка |
+|---|---|---|
+| <img src="docs/screenshots/consequences/consequence.png" width="210" alt="Ритм чернильных пятен"> | <img src="docs/screenshots/consequences/analysis.png" width="210" alt="Твои решения"> | <img src="docs/screenshots/consequences/compare.png" width="210" alt="Сравнение веток"> |
+
+[Как работает режим и что проверено](CONSEQUENCES_REPORT.md). Сборка 1.6.0 подготовлена локально. Ниже ссылка на ранее опубликованную версию.
+
+
 ## Cloud Edition · Android 1.5.2 (26)
 
 **[Скачать PARADOX 1.5.2 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.5.2-debug/paradox-1.5.2-26-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.5.2-debug) · Android 6.0+
