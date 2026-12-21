@@ -46,7 +46,7 @@ internal class CloudAccess(context: Context) {
     @Synchronized fun forget() { check(prefs.edit().remove("access").commit()) }
 
     fun url(path: String): String {
-        require(Regex("/v2/(activate|revoke|limits|argument-review/status|(argument-review|dilemma-generation)(/[a-f0-9-]{36}/cancel)?)").matches(path))
+        require(Regex("/v2/(activate|revoke|limits|argument-review/status|(argument-review|dilemma-generation|stories)(/[a-f0-9-]{36}/cancel)?)").matches(path))
         return "https://$host$path"
     }
 }

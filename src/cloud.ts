@@ -92,3 +92,10 @@ export async function cloudRequest(url:string, body:string, inactive:()=>boolean
     return await call(path,body,"",key)
   } finally { stopped=true; clearTimeout(timer) }
 }
+
+export async function storyLimits(){
+  const r=await call("/v2/limits")
+  if(r.status!==200)return null
+  const info=r.json()
+  return info.stories?info.limits:null
+}

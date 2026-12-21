@@ -1,3 +1,8 @@
+import {storyStore} from "./src/consequences/history"
+import {provider,storyRequest} from "./src/consequences/network"
+import {createStory,commitChoice,context,forkStory,receive,summary,type Story} from "./src/consequences/engine"
+import {type Decision} from "./src/consequences/protocol"
+import {philosophyAxes} from "./src/dilemmas"
 import { cloudActive, selectProvider, cloudStatus, hasCloudAccess, activateCloud, revokeCloud, dailyMessage, cloudLabel } from "./src/cloud"
 import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { checkConnection, isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
@@ -791,6 +796,7 @@ function openQuestionTimeline(question: TimelineQuestion) {
 }
 
 function openMirror() {
+  const narrative=storyStats()
   const classicsCount = signal(classicMemory.getAll().length)
   const profile = signal(buildPersonalityProfile(personalityMemory.getAll()))
   Router.push(page("mirror", UIColumn(
@@ -809,9 +815,11 @@ function openMirror() {
     action("История дилемм", "open-history", openHistory),
     action("Ответы на популярные дилеммы", "mirror-classics", openClassicAnswers),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
+    narrative.block,
     UIColumn(() => mirrorObservations(profile.value)
       .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 })
   ).style({ gap: 16 })).onOpen(() => {
+    narrative.refresh()
     classicsCount.value = classicMemory.getAll().length
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
   }), transition)
@@ -1549,10 +1557,354 @@ function openCreateDilemma() {
   ).style({ gap: 12 })), transition)
 }
 
+
+const stories=storyStore({
+  getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),
+  removeItem:key=>localStorage.removeItem(key)
+})
+const storyThemes=[...Object.values(categoryTitles),"Дружба","Любовь","Семья","Доверие","Власть","Предательство",
+  "Личная ответственность","Деньги","Общество будущего","Память","Искусственный интеллект"]
+const storyTitle=(s:Story)=>s.chapters[0]?.title || s.topic
+const storyDate=(s:Story)=>date(s.updated).format("D MMMM YYYY, HH:mm","ru")
+const storyStatus={created:"Создана",choosing:"Ждёт решения",pending:"В работе",paused:"На паузе",error:"Требуется повтор",complete:"Завершена"}
+
+function storyScreen(name:string, children:(ReturnType<typeof UIColumn>|ReturnType<typeof UIText>|ReturnType<typeof UIButton>)[], replace=false, options:PageOptions={}, refresh=()=>{}){
+  const revision=signal(0)
+  const warning=UIColumn(()=>{
+    void revision.value
+    const text=stories.warning()
+    return text?[validationText(text),...(stories.dirty()?[action("Повторить сохранение","story-flush",()=>{
+      stories.retry()
+      revision.value++
+    })]:[])]:[]
+  })
+  const screen=page("story-"+name,UIColumn(warning,...children).style({gap:14}),
+    {hasDraft:()=>stories.dirty(),...options}).onOpen(()=>{revision.value++;refresh()})
+  if(replace)Router.replace(screen,transition)
+  else Router.push(screen,transition)
+}
+
+function storyStats(){
+  const stats=signal(summary(stories.all()))
+  return { refresh:()=>{stats.value=summary(stories.all())}, block:UIColumn(
+    UIColumn(()=>{
+      const x=stats.value
+      return [infoCard("Последствия",caption("Завершено историй: "+x.complete+" · Альтернативных веток: "+x.forks),
+        caption("Принято решений: "+x.choices+" · Собственных: "+x.own),
+        ...(x.themes?[caption("Частые темы · "+x.themes)]:[]))]
+    }),action("Мои истории","mirror-stories",storyLibrary)
+  ).style({gap:6})}
+}
+function storyHome(){
+  const rows=signal(stories.all())
+  storyScreen("home",[
+    intro("Последствия","Каждое решение меняет историю. Тебе предстоит жить с последствиями собственного выбора."),
+    UIColumn(()=>{
+      const s=rows.value.find(row=>!row.final)
+      return s?[infoCard(storyTitle(s),caption("Глава "+Math.min(s.chapters.length||1,s.length)+" из "+s.length+" · "+storyDate(s))),
+        action("Продолжить историю","story-resume",()=>readStory(s.id),true)]:
+        [caption("У каждого решения есть цена. Выбери одно из двух действий или предложи своё.")]
+    }).style({gap:10}),
+    action("Начать историю","story-new",storySetup,true),
+    action("Мои истории","story-library",storyLibrary)
+  ],false,{},()=>{rows.value=stories.all()})
+}
+
+function storySetup(){
+  const length=signal<3|5>(3)
+  const notice=signal("")
+  function launch(topic:string,category:string){
+    readStoryNew(createStory(topic,category,length.value,provider()||"Не подключён"))
+  }
+  const surprise=()=>launch("Удиви меня","Удиви меня")
+  function custom(){
+    let text=""
+    const field=draftField("story-topic","О чём эта история?",text,t=>text=t)
+    const back=()=>text.trim()?confirmDraftExit("Вернуться без темы","discard-topic",()=>Router.pop(-2,transition)):popScreen()
+    storyScreen("custom",[intro("Своя тема","До 300 символов. Не указывай чужие персональные данные."),field.content,
+      action("Начать историю","story-send-topic",()=>{
+        const t=field.read("Опиши ситуацию или тему.",300)
+        if(t)launch(t,"Своя тема")
+      },true)],false,{hasDraft:()=>!!text.trim(),onBack:back},field.restore)
+  }
+  function personal(){
+    const p=personalizationSummary(personalityMemory.getAll())
+    const focus=p.preferences.map(x=>philosophyAxes[x.axis][x.principle] as string).join(", ")
+    const topic=p.strategy && (focus?"Граница принципов: "+focus:"Редко выбранные темы: "+p.rareCategories.map(k=>categoryTitles[k]).join(", "))
+    storyScreen("consent",[
+      intro("Для меня",topic?"Передать ИИ только эту сводку без твоих ответов?":"Пока можно начать с неожиданной ситуации без данных профиля."),
+      ...(topic?[body(topic),action("Передать сводку и начать","story-consent",()=>launch(topic,"Для меня"),true)]:[]),
+      action("Удиви меня","story-no-profile",surprise)
+    ])
+  }
+  storyScreen("setup",[
+    heading("Начать историю"),
+    UIColumn(()=>[action(length.value===3?"Короткая · 3 главы   ✓":"Короткая · 3 главы","story-short",()=>length.value=3),
+      action(length.value===5?"Глубокая · 5 глав   ✓":"Глубокая · 5 глав","story-long",()=>length.value=5)]),
+    UIColumn(()=>[caption(notice.value+" получит тему, события, твои решения и аргументы. История сохраняется на телефоне. Не указывай личные данные."),
+      caption("Обычно "+(length.value===3?"4 запроса":"6 запросов")+" к ИИ. Оценка бюджета перед стартом не резервирует лимит.")]),
+    action("Удиви меня","story-surprise",surprise,true),
+    action("Выбрать тему","story-topics",()=>storyScreen("themes",[heading("Выбрать тему"),
+      ...storyThemes.map((t,i)=>action(t,"story-theme-"+i,()=>launch(t,t)))])),
+    action("Своя тема","story-custom",custom),action("Для меня","story-personal",personal),
+    action("Подключение ИИ","story-settings",openConnection)
+  ],false,{},()=>{notice.value=provider()||"Выбранный сервер"})
+}
+
+function storyLibrary(){
+  const rows=signal(stories.all())
+  storyScreen("library",[heading("Мои истории"),
+    UIColumn(()=>rows.value.length?rows.value.map(s=>{
+      const forks=rows.value.filter(a=>a.root===s.id && a.id!==s.id).length
+      return action(infoCard(storyTitle(s),caption(s.category+" · "+storyDate(s)),
+        caption(storyStatus[s.status]+" · "+s.decisions.length+" из "+s.length+
+          (s.root!==s.id?" · Ветка с главы "+(s.fork+1):forks?" · Веток: "+forks:""))),
+        "story-item-"+s.id,()=>storyDetail(s.id))
+    }):[body("Здесь появятся твои истории.")]),
+    action("Начать историю","story-new",storySetup,true)
+  ],false,{},()=>rows.value=stories.all())
+}
+function storyDetail(id:string){
+  const row=signal(stories.get(id))
+  function remove(){
+    const s=row.value
+    storyScreen("delete",[intro("Удалить историю?",s.id===s.root?"Все её альтернативные ветки тоже будут удалены.":"Исходная история останется."),
+      action("Оставить","story-keep",popScreen),deleteAction("Удалить","story-confirm-delete",()=>{
+        stories.remove(id)
+        Router.pop(-2,transition)
+      })])
+  }
+  storyScreen("detail",[UIColumn(()=>{
+    const s=row.value
+    return [intro(storyTitle(s),s.topic+" · "+storyDate(s)),
+      action(s.final?"Открыть финал":"Продолжить","story-read",()=>readStory(id),true),
+      ...(s.final?[action("Твои решения","story-analysis",()=>analysisPage(id))]:[]),
+      ...s.chapters.map((c,i)=>action(infoCard("Глава "+(i+1)+" · "+c.title,caption(s.decisions[i]?.action||"Решение ещё впереди")),
+        "story-revisit-"+i,()=>pastChapter(s,i))),
+      action("Пройти заново","story-repeat",()=>readStoryNew(createStory(s.topic,s.category,s.length,s.provider))),
+      deleteAction("Удалить историю","story-delete",remove)]
+  }).style({gap:12})],false,{},()=>row.value=stories.get(id))
+}
+function pastChapter(s:Story,i:number){
+  const c=s.chapters[i],d=s.decisions[i]
+  storyScreen("past",[caption("Глава "+(i+1)+" из "+s.length),heading(c.title),body(c.change),body(c.narrative),
+    body(c.question),body(c.a),body(c.b),...(d?[textBlock("Твоё решение",d.action),...(d.motive?[textBlock("Аргумент",d.motive)]:[])]:[])])
+}
+
+function readStoryNew(s:Story){
+  stories.save(s)
+  readStory(s.id)
+}
+
+function readStory(id:string,replace=false){
+  let s=stories.get(id)
+  if(!s)return
+  if(s.final){
+    storyScreen("final",[caption("ФИНАЛ"),heading(storyTitle(s)),body(s.final.ending),
+      action("Твои решения","story-analysis",()=>analysisPage(id),true),
+      action("Перечитать","story-reread",()=>chronicle(s))],replace)
+    return
+  }
+  const i=s.decisions.length,c=s.chapters[i]
+  if(!c){
+    storyWaiting(id,replace,s.status==="created" || s.status==="pending")
+    return
+  }
+  const message=signal("")
+  const picked=signal(!!s.draft.pick)
+  let locked=false
+  function save(draft:Story["draft"]){
+    if(locked)return
+    s={...s,draft,status:"choosing"}
+    message.value=stories.save(s)?"":stories.warning()
+  }
+  function select(pick:Decision["kind"]){
+    if(locked)return
+    save({...s.draft,pick})
+    storyChoice(s.id)
+  }
+  function pause(){if(!locked)stories.save({...s,status:"paused"})}
+  const choice=(key:"a"|"b")=>action(bodyCard(c[key]),"story-"+key,()=>select(key))
+    .style({bgColor:surfaceColor,p:16,borderRadius:surfaceRadius,borderBottomWidth:0})
+  function bodyCard(t:string){return UIColumn(body(t))}
+  storyScreen("chapter",[
+    caption("ПОСЛЕДСТВИЯ   ·   Глава "+(i+1)+" из "+s.length),
+    heading(c.title),body(c.change).style({color:accentText,fontWeight:600}),body(c.narrative),
+    body(c.question).style({fontWeight:700,fontSize:19}),
+    ...(s.note?[validationText(s.note)]:[]),
+    UIColumn(()=>message.value?[validationText(message.value)]:[]),
+    choice("a"),choice("b"),action("Предложить своё решение","story-own",()=>select("own")),
+    UIColumn(()=>picked.value?[action("Продолжить с черновиком","story-edit",()=>storyChoice(id),true)]:[]),
+    ...(i?[action("Прочитать предыдущую главу","story-previous",()=>pastChapter(s,i-1))]:[]),
+    action("Сохранить и выйти","story-pause",()=>{pause();if(!stories.dirty())goHome()})
+  ],replace,{beforeHome:pause,onBack:()=>{pause();popScreen()}},()=>{
+    s=stories.get(id)
+    picked.value=!!s?.draft.pick
+    if(s && s.decisions.length!==i){locked=true;readStory(id,true)}
+  })
+}
+
+function storyChoice(id:string){
+  let s=stories.get(id),locked=false
+  const c=s.chapters[s.decisions.length]
+  const error=signal("")
+  const pick=s.draft.pick
+  function update(patch:Partial<Story["draft"]>){
+    if(locked)return
+    s={...s,draft:{...s.draft,...patch}}
+    error.value=stories.save(s)?"":stories.warning()||"Слишком длинный черновик. Сократи текст перед выходом."
+  }
+  const own=draftField("story-input","Что именно ты сделаешь? До 500 символов",s.draft.own,own=>update({own}))
+  const why=draftField("story-reason","Можно оставить пустым · до 700 символов",s.draft.motive,motive=>update({motive}))
+  function blur(){if(pick==="own")own.leave();why.leave()}
+  function confirm(){
+    if(locked)return
+    blur()
+    if(pick==="own"&&!own.read("Опиши своё решение.",500))return
+    if(s.draft.motive.length>700){error.value="Сократи аргумент до 700 символов.";return}
+    const next=commitChoice(s,stories.get(s.root))
+    if(next===s){error.value="В точке развилки выбери другое действие.";return}
+    locked=true
+    stories.save(next)
+    // The chapter below will resume from the journal, never from captured text.
+    popScreen()
+  }
+  storyScreen("choice",[heading("Твоё решение"),body(c.question),
+    ...(pick==="own"?[own.content]:[body(c[pick])]),
+    textBlock("Почему ты так поступишь?","Твой аргумент может повлиять на дальнейшие события."),
+    why.content,UIColumn(()=>error.value?[validationText(error.value)]:[]),
+    caption("После подтверждения решение закрепится в этой ветке. Получатель контекста и аргумента — "+s.provider+"."),
+    action("Узнать последствия","story-confirm",confirm,true),
+    action("Изменить решение","story-change",()=>{blur();popScreen()})
+  ],false,{beforeHome:blur,onBack:()=>{blur();popScreen()}},()=>{own.restore();why.restore()})
+}
+
+function storyWaiting(id:string,replace:boolean,auto:boolean){
+  let job:ReturnType<typeof storyRequest>
+  const waiting=signal(false), failure=signal(""), dots=signal("…")
+  let timer:ReturnType<typeof setTimeout>,closed=false
+  const initial=stories.get(id)
+  const title=!initial.chapters.length?"История начинается":initial.decisions.length===initial.length?"Собираем историю твоих решений":"Смотрим, к чему привело твоё решение"
+  function stop(){
+    closed=true
+    clearTimeout(timer)
+    job?.stop()
+    const current=stories.get(id)
+    if(current&&!current.final)stories.save({...current,status:"paused"})
+  }
+  function pulse(){dots.value=dots.value.length>=3?".":dots.value+".";timer=setTimeout(pulse,600)}
+  async function send(){
+    if(waiting.value||closed)return
+    const s=stories.get(id)
+    if(s.final||s.decisions.length!==s.chapters.length)return
+    if(!provider()){failure.value="Сначала подключи ИИ.";return}
+    const next:Story={...s,status:"pending",provider:provider()}
+    if(!stories.save(next)){failure.value=stories.warning();return}
+    waiting.value=true
+    pulse()
+    job=storyRequest(context(next))
+    const result=await job.run()
+    clearTimeout(timer)
+    if(closed||job.closed())return
+    const updated=typeof result==="string"?next:receive(next,result)
+    if(updated===next){
+      stories.save({...next,status:"error"})
+      failure.value=typeof result==="string"?result:"Не удалось проверить результат."
+      waiting.value=false
+      return
+    }
+    closed=true
+    stories.save(updated)
+    readStory(id,true)
+  }
+  const connected=signal(provider())
+  storyScreen("wait",[
+    UIColumn(()=>waiting.value?[heading(title+dots.value),
+      caption("Можно отменить ожидание. Прогресс останется на телефоне."),
+      action("Отменить ожидание","story-cancel",()=>{stop();popScreen()})]:
+      [heading(storyTitle(initial)),...(failure.value?[validationText(failure.value)]:[]),
+        ...(initial.decisions.length?[textBlock("Подтверждённое решение",initial.decisions[initial.decisions.length-1].action)]:[]),
+        caption(connected.value?"Получатель темы, событий, решений и аргументов · "+connected.value:"Выбери подключение."),
+        ...(connected.value?[action(connected.value!==initial.provider?"Передать контекст и продолжить":failure.value?"Попробовать снова":"Продолжить","story-retry",send,true)]:[]),
+        action("Проверить подключение","story-connect",openConnection),
+        action("Сохранить и выйти","story-exit",()=>{if(stories.retry()){stop();goHome()}else failure.value=stories.warning()})]
+    ).style({gap:16})
+  ],replace,{onBack:()=>{stop();popScreen()},beforeHome:stop},()=>connected.value=provider())
+  if(auto&&initial.provider===provider())void send()
+}
+
+function chronicle(s:Story,fork=false){
+  storyScreen("chronicle",[intro(fork?"А что, если?":storyTitle(s),fork?"Выбери момент, с которого история пойдёт иначе. Исходная версия останется.":"Решения по порядку"),
+    ...s.decisions.map((d,i)=>action(infoCard("Глава "+(i+1),body(d.action)),"story-step-"+i,()=>{
+      if(fork)readStoryNew(forkStory(s,i))
+      else pastChapter(s,i)
+    }))])
+}
+function analysisPage(id:string){
+  const s=stories.get(id),f=s.final
+  const root=stories.get(s.root)
+  storyScreen("analysis",[heading("Твои решения"),caption("Одна из возможных трактовок этой истории. Она не определяет твой характер."),
+    textBlock("Что для тебя оказалось важным",f.values),
+    ...(f.shift?[textBlock("Где изменился твой принцип",f.shift)]:[]),
+    textBlock("Цена твоего выбора",f.cost),textBlock("Что стоит обдумать",f.thought),
+    action("Обсудить мои решения","story-discuss",()=>storyChat(id),true),
+    ...(s.root===id?[action("А что, если я поступил бы иначе?","story-fork",()=>chronicle(s,true))]:
+      root?[action("Сравнить ветки","story-compare",()=>compareStories(root,s))]:[]),
+    action("Посмотреть решения","story-decisions",()=>chronicle(s))
+  ])
+}
+function compareStories(root:Story,s:Story){
+  const i=s.fork
+  const shared=root.decisions.filter((d,j)=>d.motive.trim() && d.motive===s.decisions[j].motive)
+  storyScreen("compare",[intro("Развилка в главе "+(i+1),"Две вымышленные версии событий. Это не прогноз."),
+    ...shared.map(d=>textBlock("Общее основание в твоих словах",d.motive)),
+    ...[root,s].map((row,n)=>UIColumn(heading(n?"Другая ветка":"Исходная история"),
+      body(row.decisions[i].action),textBlock("Последствия",row.chapters[i+1]?.change||row.final.ending),
+      ...(row.chapters[i+1]?[textBlock("Финал",row.final.ending)]:[]),
+      textBlock("Что было важно",row.final.values),textBlock("Цена выбора",row.final.cost)).style({gap:10})),
+    body("Что осталось для тебя важным в обеих версиях? Что удалось сохранить только в одной?")])
+}
+function storyChat(id:string,replace=false){
+  let s=stories.get(id),job:ReturnType<typeof storyRequest>
+  const busy=signal(false),message=signal(""),server=signal(provider())
+  const field=draftField("story-chat-input","Твой вопрос",s.question,question=>{
+    s={...s,question}
+    if(!stories.save(s))message.value=stories.warning()||"Сократи черновик перед выходом."
+  })
+  function close(){job?.stop();field.leave()}
+  async function send(){
+    if(busy.value)return
+    const question=field.read("Задай вопрос.",700)
+    if(!question)return
+    busy.value=true
+    message.value=""
+    job=storyRequest(context(s,question))
+    const result=await job.run()
+    if(job.closed())return
+    if(typeof result==="object" && "reply" in result){
+      field.clearIfUnchanged(question)
+      stories.save({...s,turns:[...s.turns,{question,reply:result.reply}]})
+      storyChat(id,true)
+    }else{
+      message.value=typeof result==="string"?result:"Попробуй ещё раз."
+      busy.value=false
+    }
+  }
+  storyScreen("chat",[heading("Обсудить мои решения"),
+    ...s.turns.flatMap(t=>[textBlock("Ты",t.question),textBlock("ИИ",t.reply)]),
+    UIColumn(()=>[caption("Контекст этой истории, разбор и четыре последние пары реплик получит "+(server.value||"выбранный сервер")+".")]),
+    field.content,UIColumn(()=>busy.value?[caption("Обдумываем вопрос…")]:[
+      ...(message.value?[validationText(message.value)]:[]),
+      action("Отправить","story-chat-send",send,true),action("Подключение ИИ","story-chat-connect",openConnection)
+    ]).style({gap:10})],replace,{onBack:()=>{close();popScreen()},beforeHome:close},()=>{server.value=provider();field.restore()})
+}
+
 function openOnline() {
   const paired = signal(connectionLabel())
   Router.push(page("online", UIColumn(
     intro("Онлайн", "Сформулируй свою мысль, обсуди её с ИИ и реши, что изменить в ответе."),
+    action(UIColumn(wrappedText("Последствия").style({color:onAccent,fontSize:23,fontWeight:700}),
+      caption("Прими решение и узнай, к чему оно приведёт").style({color:onAccent})).style({gap:6}),"online-stories",storyHome,true),
     action(infoCard("Создать с ИИ", caption("Получи новую дилемму, созданную специально для тебя")),
       "online-create-ai", openCreateDilemma, true).style({ bgColor: softAccent, borderRadius: 12,
         borderLeftWidth: 3, borderLeftColor: accentColor, $pressed: { bgColor: surfacePressed } }),

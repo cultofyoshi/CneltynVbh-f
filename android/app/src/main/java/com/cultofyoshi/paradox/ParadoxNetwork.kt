@@ -27,7 +27,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
         .readTimeout(55,TimeUnit.SECONDS).callTimeout(58,TimeUnit.SECONDS).build()
     val pending = java.util.concurrent.ConcurrentHashMap<String,Call>()
     val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36}(/cancel)?)?")
-    val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/dilemma-generation(/[a-f0-9-]{36}(/cancel)?)?")
+    val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/(dilemma-generation|stories)(/[a-f0-9-]{36}(/cancel)?)?")
     val pairing = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/pair/(start|claim|invite|redeem|code)")
     engine.registerService("paradox.online") { _, _ ->
         Services.Instance(onCall = { call ->
@@ -42,7 +42,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
                     url.endsWith("/invite") || url.endsWith("/code") -> Regex("Bearer [a-f0-9]{48}").matches(auth)
                     else -> Regex("Bearer [a-f0-9]{64}").matches(auth)
                 }
-            val isPost = url.endsWith("/cancel") || url.endsWith("/argument-review") || url.endsWith("/dilemma-generation")
+            val isPost = url.endsWith("/cancel") || url.endsWith("/argument-review") || url.endsWith("/dilemma-generation") || url.endsWith("/stories")
             if (call.method == "cloud") {
                 val path = url
                 val requestId = args.optString(3, "")
