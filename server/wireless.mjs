@@ -1,3 +1,4 @@
+import {ollamaStory} from './stories.mjs'
 import { reserve } from "./model-queue.mjs"
 import { invitePage } from "./invite-page.mjs"
 import { pairingService } from "./pairing.mjs"
@@ -63,7 +64,7 @@ const tags = await fetch("http://127.0.0.1:11434/api/tags", { signal: AbortSigna
 if (!tags.models.some(m => m.name === model)) throw Error("Install Ollama model " + model)
 const server = createReviewServer(ollamaReview({model}), {clientTokens:[secret], authorize:pairing.authorize,
   pool: process.env.PARADOX_PREFETCH === "0" ? null : reserve({file:join(dir,"reserve.json"),model}),
-  generate:ollamaGeneration({model}),
+  stories:ollamaStory({model}), generate:ollamaGeneration({model}),
   async health() {
     const response = await fetch("http://127.0.0.1:11434/api/ps",{signal:AbortSignal.timeout(2000)})
     const loaded = (await response.json()).models.some(item=>item.name===model)

@@ -86,3 +86,23 @@ test('reject observed unbalanced alternatives while keeping compatible ones',()=
   assert.ok(unbalanced({question:'Сохранить оригинал?',situation:'Нет ресурсов на сохранение.',positionA:'Да.',positionB:'Нет.'}))
   assert.ok(!unbalanced({question,situation:'Решение касается больницы.',positionA:'Лечение сейчас.',positionB:'Сохранить средства на профилактику.'}))
 })
+
+test('stories use authenticated separate limits, reject replay and commands, preserve v3',async()=>{
+  const {send,join,env,sql}=fixture(), token=await join(), id=randomUUID()
+  const path='/v2/stories', c={topic:'Дружба',length:3,events:[],scene:''}
+  const chapter={title:'Письмо',change:'Друг принёс письмо.',narrative:'Утром друг попросил тебя прочитать письмо. '.repeat(4).trim(),
+    question:'Открыть письмо?',a:'Прочитать',b:'Подождать',fact:'Письмо у тебя',cast:'Друг',obligations:'Нет',conflict:'Тайна'}
+  env.AI.run=async()=>({response:chapter})
+  assert.equal((await send(path,'',c)).status,401)
+  assert.equal((await send(path,token,{...c,override:true})).status,400)
+  const info=await (await send(review+'/status',token)).json()
+  assert.ok(info.version===3 && info.stories && info.generation && info.discussion)
+  assert.equal((await send(path,token,c,id)).status,200)
+  assert.equal((await send(path,token,c,id)).status,409)
+  const limits=(await (await send(review+'/status',token)).json()).limits
+  assert.equal(limits.storyHour,23)
+  assert.equal(limits.generationHour,6)
+  assert.ok(!JSON.stringify(sql.prepare('select * from jobs').all()).includes('Письмо'))
+  env.DAY_BUDGET='1'
+  assert.equal((await send(path,token,c)).status,429)
+})

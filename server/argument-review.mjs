@@ -1,3 +1,5 @@
+import {validContext} from '../src/consequences/protocol.ts'
+import {ollamaStory} from './stories.mjs'
 import { modelQueue, replenish } from "./model-queue.mjs"
 import { createServer } from "node:http"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -30,7 +32,7 @@ const replySchema = {
 export { dialoguePlan, compactReply } from "./dialogue.mjs"
 import { dialoguePlan, compactReply, dialogueVoice, validateDialogue } from "./dialogue.mjs"
 
-async function readInput(request, generating) {
+async function readInput(request, generating, story) {
   let bytes = 0
   const limit = generating ? 16384 : requestLimit
   const chunks = []
@@ -41,6 +43,7 @@ async function readInput(request, generating) {
   }
   try {
     const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)))
+    if (story) return validContext(data)?{input:data}:{status:400}
     if (generating) {
       const input = parseGenerationInput(data)
       return input ? { input } : { status: 400 }
@@ -55,7 +58,7 @@ const isLoopback = ip => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
 const digest = value => createHash("sha256").update(value).digest()
 
 export function createReviewServer(review, { now = Date.now, timeoutMs = modelTimeout,
-  clientTokens = [], allowLocal = false, downloadApk, generate, pool, authorize, health } = {}) {
+  clientTokens = [], allowLocal = false, downloadApk, generate, stories, pool, authorize, health } = {}) {
   const tokens = clientTokens.map(token => digest(token))
   const polling = new Map()
   const transcriptProofs = new Map()
@@ -78,7 +81,8 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
 
     if (downloadApk?.(request, response)) return
     const generating = !!generate && (request.url === generationRoute || request.url.startsWith(generationRoute + "/"))
-    const path = generating ? generationRoute : route
+    const story = !!stories && (request.url === "/v2/stories" || request.url.startsWith("/v2/stories/"))
+    const path = story ? "/v2/stories" : generating ? generationRoute : route
     const isPoll = request.method === "GET" && request.url.startsWith(path + "/")
     const isPost = request.method === "POST" && request.url === path
     const cancelling = request.method === "POST" && request.url.startsWith(path + "/") && request.url.endsWith("/cancel")
@@ -113,16 +117,16 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       if (request.url === route + "/status") {
         const model = health ? await health().catch(()=>"offline") : "unknown"
         return reply(200, { service:"paradox-v2", version: 3, client:"1.5.2", generation:!!generate,
-          discussion:true, cancellation:true, model, busy:queue.busy })
+          stories:!!stories,discussion:true, cancellation:true, model, busy:queue.busy })
       }
       if (cancelling) {
         const job = jobs.get(request.url.slice(path.length + 1,-7))
-        if (!job || job.owner !== owner || job.generating !== generating) return reply(404)
+        if (!job || job.owner !== owner || job.story !== story || job.generating !== generating) return reply(404)
         if (job.status === 202) job.cancel()
         return reply(200,{cancelled:true})
       }
       const job = jobs.get(request.url.slice(path.length + 1))
-      return job?.owner === owner && job.generating === generating ? reply(job.status, job.body) : reply(404)
+      return job?.owner === owner && job.story === story && job.generating === generating ? reply(job.status, job.body) : reply(404)
     }
     const count = counts.get(account) ?? 0
     if (count >= 12 || total >= 30 ||
@@ -132,22 +136,22 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
     counts.set(account, count + 1)
     total++
     if (generating) generationCounts.set(account, (generationCounts.get(account) ?? 0) + 1)
-    const data = await readInput(request, generating).catch(() => null)
+    const data = await readInput(request, generating, story).catch(() => null)
     if (!data) return reply(400)
     if (!data.input) return reply(data.status)
-    if (!generating && data.input.messages.length > 1) {
+    if (!story && !generating && data.input.messages.length > 1) {
       const previous = { ...data.input, messages: data.input.messages.slice(0, -1) }
       if ((transcriptProofs.get(transcriptKey(owner, previous)) ?? -1) <= now()) return reply(409)
     }
     const plainText = request.headers[dialogueReplyHeader.toLowerCase()] === dialogueReplyFormat
-    const inputKey = generating ? digest(JSON.stringify(data.input)).toString("hex") : transcriptKey(owner, data.input)
+    const inputKey = story || generating ? digest(JSON.stringify(data.input)).toString("hex") : transcriptKey(owner, data.input)
     for (const [id, job] of jobs) {
-      if (job.owner === owner && job.generating === generating && job.status === 202 && job.inputKey === inputKey && job.plainText === plainText) {
+      if (job.owner === owner && job.story === story && job.generating === generating && job.status === 202 && job.inputKey === inputKey && job.plainText === plainText) {
         return reply(202, { id })
       }
     }
     const id = randomUUID()
-    const job = { owner, inputKey, plainText, generating, status: 202, body: { id } }
+    const job = { owner, inputKey, plainText, generating, story, status: 202, body: { id } }
     const ready = generating && pool?.take(data.input)
     function expire() {
       setTimeout(() => jobs.delete(id), 60000).unref()
@@ -163,8 +167,14 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
     jobs.set(id, job)
     reply(job.status, job.body)
     async function run(cancel) {
-      const signal = AbortSignal.any([cancel, AbortSignal.timeout(generating ? 270_000 : timeoutMs)])
+      const signal = AbortSignal.any([cancel, AbortSignal.timeout(story || generating ? 270_000 : timeoutMs)])
       try {
+        if (story) {
+          const result = await stories(data.input,signal)
+          job.status = signal.aborted ? 504 : result ? 200 : 502
+          if(job.status===200) job.body=result
+          return
+        }
         if (generating) {
           const result = parseGeneratedDilemma(await generate(data.input, signal))
           job.status = signal.aborted ? 504 : result ? 200 : 502
@@ -248,7 +258,7 @@ if (import.meta.main) {
     process.exitCode = 1
   } else {
     createReviewServer(ollamaReview({ baseUrl: OLLAMA_HOST, model: PARADOX_MODEL }),
-      { clientTokens, allowLocal, generate: ollamaGeneration({ baseUrl: OLLAMA_HOST }) })
+      { clientTokens, allowLocal, stories:ollamaStory({baseUrl:OLLAMA_HOST,model:PARADOX_MODEL}), generate: ollamaGeneration({ baseUrl: OLLAMA_HOST }) })
       .listen(Number(PORT), HOST, () => console.log("PARADOX dialogue server is listening."))
   }
 }

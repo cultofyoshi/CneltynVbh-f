@@ -1,3 +1,4 @@
+import {validContext} from '../../src/consequences/protocol.ts'
 import {activate,device,reply} from './auth.mjs'
 import {plan,infer,models} from './providers.mjs'
 import {parseGenerationInput} from '../../server/dilemma-generation.mjs'
@@ -23,23 +24,24 @@ async function handle(req,env){
     const usage=await db.prepare(`SELECT coalesce(sum(reserved) FILTER(WHERE started>=?),0) AS spent,
       count(*) FILTER(WHERE device=? AND started>=?) AS today,
       count(*) FILTER(WHERE device=? AND started>? AND kind='generation') AS gen,
-      count(*) FILTER(WHERE device=? AND started>? AND kind='dialogue') AS chat FROM jobs WHERE started>=?`)
-      .bind(start,id,start,id,now-3600,id,now-3600,Math.min(start,now-3600)).first()
+      count(*) FILTER(WHERE device=? AND started>? AND kind='dialogue') AS chat,
+      count(*) FILTER(WHERE device=? AND started>? AND kind='story') AS stories FROM jobs WHERE started>=?`)
+      .bind(start,id,start,id,now-3600,id,now-3600,id,now-3600,Math.min(start,now-3600)).first()
     return {estimatedBudget:Math.max(0,budget-usage.spent),resetUTC:start+day,
-      daily:Math.max(0,40-usage.today),generationHour:6-usage.gen,dialogueHour:30-usage.chat}
+      daily:Math.max(0,40-usage.today),generationHour:6-usage.gen,storyHour:24-usage.stories,dialogueHour:30-usage.chat}
   }
   if(req.method==='GET' && [review+'/status','/v2/limits'].includes(path)){
     return reply(200,{service:'paradox-v2',version:3,model:models[owner.probe||env.GENERATION][0],
-      dialogueModel:models[owner.probe||env.DIALOGUE][0],generation:true,discussion:true,limits:await limits()})
+      dialogueModel:models[owner.probe||env.DIALOGUE][0],generation:true,discussion:true,stories:true,limits:await limits()})
   }
   if(req.method!=='POST') return reply(404)
-  const cancel=path.match(/^\/v2\/(?:argument-review|dilemma-generation)\/([a-f0-9-]{36})\/cancel$/)
+  const cancel=path.match(/^\/v2\/(?:argument-review|dilemma-generation|stories)\/([a-f0-9-]{36})\/cancel$/)
   if(cancel){
     await db.prepare("UPDATE jobs SET state='cancelled' WHERE device=? AND request=? AND state='active'").bind(id,cancel[1]).run()
     return reply(200)
   }
-  const gen=path===generation,kind=gen?'generation':'dialogue'
-  if(!gen && path!==review) return reply(404)
+  const story=path==='/v2/stories',gen=path===generation,kind=story?'story':gen?'generation':'dialogue'
+  if(!story && !gen && path!==review) return reply(404)
   const key=req.headers.get('X-Request-Id')
   if(!key || !/^[a-f0-9-]{36}$/.test(key)) return reply(400)
   const size=Number(req.headers.get('Content-Length'))
@@ -47,7 +49,7 @@ async function handle(req,env){
   let data
   try {
     const raw=await req.json()
-    data=gen?parseGenerationInput(raw):validateDialogue(raw).input
+    data=story?(validContext(raw)?raw:null):gen?parseGenerationInput(raw):validateDialogue(raw).input
   } catch { return reply(400) }
   if(!data || (data.mode==='personalized' && !data.personalization.strategy)) return reply(400)
   const model=owner.probe||(gen?env.GENERATION:env.DIALOGUE)
@@ -62,7 +64,7 @@ async function handle(req,env){
     AND NOT EXISTS (SELECT 1 FROM jobs WHERE device=? AND started>? AND state='active')
     AND EXISTS (SELECT 1 FROM devices WHERE id=? AND revoked=0)
     RETURNING request`).bind(id,key,kind,now,spec.reserve,model,start,spec.reserve,budget,id,start,
-      id,now-3600,kind,gen?6:30,id,now-60,id,now-65,id).first()
+      id,now-3600,kind,story?24:gen?6:30,id,now-60,id,now-65,id).first()
   if(!row){
     const duplicate=await db.prepare('SELECT state FROM jobs WHERE device=? AND request=?').bind(id,key).first()
     if(duplicate) return reply(409)
@@ -75,7 +77,7 @@ async function handle(req,env){
     const first=await Promise.race([infer(env,spec,data),timeout])
     estimate=first.estimate
     result=first.result
-    if(!result && gen && !owner.probe && !req.signal.aborted && Math.floor(Date.now()/1000/day)===start/day){
+    if(!result && (gen || story) && !owner.probe && !req.signal.aborted && Math.floor(Date.now()/1000/day)===start/day){
       const fix=plan(kind,data,env.REPAIR,true)
       const allowed=await db.prepare(`UPDATE jobs SET reserved=reserved+? WHERE device=? AND request=? AND state='active'
         AND (SELECT sum(reserved) FROM jobs WHERE started>=?)+?<=? RETURNING request`)
