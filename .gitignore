@@ -22,3 +22,7 @@ coverage/
 
 /tests/.artifacts/
 /app.js
+
+.wrangler/
+.dev.vars*
+/cloud/private/

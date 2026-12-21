@@ -1,4 +1,5 @@
-import { randomInt, randomUUID } from "node:crypto"
+const randomInt = max => Math.floor(Math.random()*max)
+const randomUUID = () => crypto.randomUUID()
 import { categoryTitles, dilemmas, philosophyAxes } from "../src/dilemmas.ts"
 import { classifyPositions, contentFingerprint, generationDepths, generationModes, isCategory, normalize,
   parseGeneratedContent, similarText, textLimits } from "../src/generatedDilemmas.ts"
@@ -61,7 +62,7 @@ const instructions = [
   "Не включай имена полей и параметры в текст. Если указана тема, раскрой её в конфликте.",
   "Без морализаторства и канцелярита. Пиши естественно, по одному предложению до 10 слов, ситуация до 35 слов. Завершай предложения знаками препинания.",
 ].join(" ")
-const settings = [
+export const settings = [
   "мастерская", "общественный транспорт", "найм", "спортивная команда", "школьный кружок",
   "соседи", "научная группа", "семейная встреча", "репетиция", "заповедник", "помощь близкому",
   "перевод и язык", "личные привычки", "публичное обещание", "переезд", "память и узнавание",
@@ -90,12 +91,28 @@ export function matchesTopic(candidate, input) {
   if (!input.customTopic) return true
   const topic = normalize(input.customTopic).split(" ").filter(word => word.length >= 4 &&
     !["можно", "какой", "какие", "между", "нужно", "стоит", "когда", "может"].includes(word))
-  const body = normalize(candidate.situation + " " + candidate.question + " " + candidate.title)
+  const body = normalize(candidate.situation + " " + candidate.question + " " + candidate.title + " " + candidate.positionA + " " + candidate.positionB)
   const words = body.split(" ")
   return !topic.length || topic.some(word => {
+    const synonyms = [
+      /друж|друз|друг|предат|измен[ауы]|верност|довер/, /бессмер|вечн|старен|старост|долголет/,
+      /родител|матер|семь|отец|отц|ребен|дет[еиья]/, /свобод|цензур|высказ|запрет|критик/,
+      /интеллект|алгоритм|нейросет|робот|автоматиз|машин/, /границ|приватн|вмеша|личн|частн/,
+      /справед|равен|нерав|заслуг|поровну|равн[ыо]|нуждающ|распредел|заслуж/, /идентич|личност|самосозн|памят|воспомин/,
+      /ответств|вин[аыу]|обязан|долг|винов|последств|бездейств|отвеча|совест/, /прощ|простит|прощен|обид|примир/
+    ]
+    if (synonyms.some(pattern => pattern.test(word) && pattern.test(body))) return true
     if (word.startsWith("памят")) return /воспоминан|помнит|забыва|памят/.test(body)
     return words.some(token => token.startsWith(word.slice(0, 4)))
   })
+}
+
+export function generationMessages(input, settingHint, recent = [], correction) {
+  const { recentTopics, ...parameters } = input
+  return [{ role: "system", content: instructions + (input.customTopic ? " Тема определяет ОБА решения. Покажи, что человек сделает по-разному. Назови тему естественно без звёздочек и Markdown." : "") + " Глубина mixed — любая, everyday — жизненная, complex — сложная, philosophical — мысленный эксперимент." },
+      { role: "user", content: JSON.stringify({ ...parameters, categoryName: categoryTitles[input.category],
+              avoid: [...recentTopics.slice(0, 4), ...recent].map(({ title }) => title),
+              correction, settingHint: input.customTopic ? undefined : settingHint, focus: personalFocus(input.personalization) }) }]
 }
 
 export function ollamaGeneration({ baseUrl = "http://127.0.0.1:11434", model = "gemma3:12b",
@@ -106,17 +123,14 @@ export function ollamaGeneration({ baseUrl = "http://127.0.0.1:11434", model = "
     const recent = []
     let correction
     for (let attempt = 0; attempt < 2; attempt++) {
-      const { recentTopics, ...parameters } = input
+      const { recentTopics } = input
       if (!unusedSettings.length) unusedSettings.push(...settings)
       const [settingHint] = unusedSettings.splice(randomInt(unusedSettings.length), 1)
       const response = await transport(new URL("/api/chat", baseUrl), {
         method: "POST", headers: { "Content-Type": "application/json" }, signal,
         body: JSON.stringify({
           model, stream: false, keep_alive: "15m", format: generationSchema, options: { temperature: 0.68, top_p: 0.9, top_k: 36, repeat_penalty: 1.08, num_ctx: 3072, num_predict: 560 },
-          messages: [{ role: "system", content: instructions + (input.customTopic ? " Тема определяет ОБА решения. Покажи, что человек сделает по-разному. Назови тему естественно без звёздочек и Markdown." : "") + " Глубина mixed — любая, everyday — жизненная, complex — сложная, philosophical — мысленный эксперимент." },
-            { role: "user", content: JSON.stringify({ ...parameters, categoryName: categoryTitles[input.category],
-              avoid: [...recentTopics.slice(0, 4), ...recent].map(({ title }) => title),
-              correction, settingHint: input.customTopic ? undefined : settingHint, focus: personalFocus(input.personalization) }) }],
+          messages: generationMessages(input, settingHint, recent, correction),
         }),
       })
       if (!response.ok) throw new Error("model_unavailable")
