@@ -1,6 +1,6 @@
-## 1.6.1 · Human Design · локальный кандидат
+## 1.6.1 · Human Design · Android 28
 
-База b673017 (main, android/apk, android-v1.6.0-debug). Ветка feature/human-design-1.6.1. Подтверждение публикации ожидается. Не заменять релиз 1.6.0. Ветка и APK не отправлены.
+База b673017 (main, android/apk, android-v1.6.0-debug). Ветка feature/human-design-1.6.1. Публикация на GitHub согласована. [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.1-debug) сохраняет предыдущую 1.6.0. Коммит приложения 72fbcc8.
 
 ### Выполнено
 

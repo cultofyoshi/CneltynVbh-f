@@ -1,6 +1,8 @@
 # PARADOX
 
-## Human Design · Android 1.6.1 (28) · тестовая ветка
+## Human Design · Android 1.6.1 (28) · тестовая сборка
+
+**[Скачать PARADOX 1.6.1 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.1-debug/paradox-1.6.1-28-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.1-debug) · Android 6.0+
 
 На главной выбери «Начать размышление» или «Другой вопрос». В «Выбрать вопрос» есть категории, поиск, мысленные эксперименты и сохранённые вопросы. В «Пройти историю» каждое решение меняет события. «Обсудить с ИИ» позволяет попросить другой пример и уточнить свой довод.
 
@@ -12,19 +14,15 @@
 
 [Галерея и сравнение](UX_AUDIT_1.6.1.md) · [Доступность](ACCESSIBILITY_REPORT.md) · [Компоненты](DESIGN_SYSTEM.md) · [Результаты проверок](TASKS.md)
 
-APK 1.6.1 собран локально в `dist/paradox-1.6.1-28-debug.apk`. До подтверждения публикации ссылка ниже ведёт на предыдущий релиз.
-
-## Опубликованная версия · Android 1.6.0 (27)
-
-**[Скачать PARADOX 1.6.0 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.0-debug/paradox-1.6.0-27-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.0-debug) · Android 6.0+
+## Последствия
 
 Ты переводишь тревогу по пятнам чернил. Доверишься прибору или собственному голосу? В следующей главе придётся жить с результатом этого решения.
 
-Открой **Онлайн → Последствия**. Пройди три или пять глав. Можно выбрать действие, предложить своё и объяснить мотив. После финала обсуди решения с ИИ или вернись к развилке. Новая ветка сохранится рядом с исходной. Истории и разбор доступны для чтения на устройстве. Для создания новых событий нужен подключённый ИИ.
+Открой **Пройти историю**. Пройди три или пять глав. Можно выбрать действие, предложить своё и объяснить мотив. После финала обсуди решения с ИИ или вернись к развилке. Новая ветка сохранится рядом с исходной. Истории и разбор доступны для чтения на устройстве. Для создания новых событий нужен подключённый ИИ.
 
 | Начало | Глава | Решение |
 |---|---|---|
-| <img src="docs/screenshots/consequences/start.png" width="210" alt="Начало истории"> | <img src="docs/screenshots/consequences/chapter.png" width="210" alt="Бюро непереводимых смыслов"> | <img src="docs/screenshots/consequences/choice.png" width="210" alt="Три способа ответить"> |
+| <img src="docs/screenshots/human-design/samsung-stories.png" width="210" alt="Начало истории"> | <img src="docs/screenshots/human-design/samsung-chapter.png" width="210" alt="Бюро непереводимых смыслов"> | <img src="docs/screenshots/consequences/choice.png" width="210" alt="Три способа ответить"> |
 
 | Последствие | Разбор | Развилка |
 |---|---|---|
@@ -32,6 +30,8 @@ APK 1.6.1 собран локально в `dist/paradox-1.6.1-28-debug.apk`. Д
 
 [Как работает режим и что проверено](CONSEQUENCES_REPORT.md).
 
+
+[Сравнить с версией 1.6.0](docs/screenshots/human-design/comparison.png) · [Предыдущий релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.0-debug)
 
 ## О приложении
 
@@ -46,15 +46,15 @@ APK 1.6.1 собран локально в `dist/paradox-1.6.1-28-debug.apk`. Д
 
 | Подключение ИИ | Персональная дилемма | Диалог с Gemma 4 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/cloud/modes.png" width="220" alt="Выбор режима"> | <img src="docs/screenshots/cloud/personal.png" width="220" alt="Дилемма Пустая квартира"> | <img src="docs/screenshots/cloud/dialogue.png" width="220" alt="Обсуждение перевода с глоссарием"> |
+| <img src="docs/screenshots/human-design/samsung-ai.png" width="220" alt="Выбор режима"> | <img src="docs/screenshots/cloud/personal.png" width="220" alt="Дилемма Пустая квартира"> | <img src="docs/screenshots/human-design/samsung-chat-final.png" width="220" alt="Обсуждение корабля Тесея"> |
 
 [Настройка приложения](CLOUD_SETUP.md) · [Выдать приглашение](CLOUD_ADMIN.md) · [Сравнение моделей и тесты](CLOUD_AI_REPORT.md)
 
 | Главная | Дилемма | Статистика |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/redesign/home.png" width="220" alt="Новая главная PARADOX"> | <img src="docs/screenshots/redesign/dilemma.png" width="220" alt="Вопрос и две позиции"> | <img src="docs/screenshots/redesign/statistics.png" width="220" alt="Статистика и переход к истории ответов"> |
+| <img src="docs/screenshots/human-design/samsung-night.png" width="220" alt="Новая главная PARADOX"> | <img src="docs/screenshots/human-design/question.png" width="220" alt="Вопрос и две позиции"> | <img src="docs/screenshots/human-design/profile.png" width="220" alt="Статистика и переход к истории ответов"> |
 
-[Офлайн-каталог](docs/screenshots/redesign/offline.png) · [Граница принципа](docs/screenshots/redesign/principle.png) · [Дилемма Gemma на Samsung](docs/screenshots/ai-dilemma-android.png)
+[Офлайн-каталог](docs/screenshots/human-design/samsung-catalog.png) · [Граница принципа](docs/screenshots/redesign/principle.png) · [Дилемма Gemma на Samsung](docs/screenshots/ai-dilemma-android.png)
 
 ## Что внутри
 
@@ -67,31 +67,29 @@ APK 1.6.1 собран локально в `dist/paradox-1.6.1-28-debug.apk`. Д
 - **Диалог с ИИ.** Обсуди свой аргумент в несколько ходов, попроси пример или уточни позицию. Перед отправкой PARADOX показывает, какие данные получит сервер. По завершении диалога приложение возвращает тебя к твоему черновику.
 
 
-## Установка опубликованной 1.6.0 на Android
+## Установка опубликованной 1.6.1 на Android
 
-1. Скачай [PARADOX 1.6.0](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.0-debug/paradox-1.6.0-27-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
+1. Скачай [PARADOX 1.6.1](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.1-debug/paradox-1.6.1-28-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
 2. При обновлении установи APK поверх прежней сборки с той же подписью, чтобы сохранить ответы.
-3. Офлайн-дилеммы, эксперименты и история доступны сразу. Для облака открой «Онлайн» → «Подключение ИИ» → «Облачный ИИ», подтверди передачу данных и введи приглашение. Для персонализации потребуется отдельное согласие.
+3. Офлайн-дилеммы, эксперименты и история доступны сразу. Для облака открой «Настройки» → «Подключение ИИ» → «Облачный ИИ», подтверди передачу данных и введи приглашение. Для персонализации потребуется отдельное согласие.
 
-Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 27` в сборке 1.6.0. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
+Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 28` в сборке 1.6.1. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
 
 <a id="ai"></a>
 ## Собственный сервер без USB
 
-**Если у тебя есть приглашение**, открой его на Android и нажми «Открыть PARADOX». Если браузер блокирует переход, вставь ссылку в «Онлайн» → «Подключение ИИ» → «Собственный сервер». Приглашение действует 10 минут и подходит для одного входа. Подтверждай только знакомый сервер.
+**Если у тебя есть приглашение**, открой его на Android и нажми «Открыть PARADOX». Если браузер блокирует переход, вставь ссылку в «Настройки» → «Подключение ИИ» → «Собственный сервер». Приглашение действует 10 минут и подходит для одного входа. Подтверждай только знакомый сервер.
 
-**Если запускаешь свой сервер**, скачай [исходники 1.6.0](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.6.0-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.0-debug/paradox-1.6.0-27-debug.apk) в папку `dist` под именем `paradox-1.6.0-27-debug.apk`.
+**Если запускаешь свой сервер**, скачай [исходники 1.6.1](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.6.1-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.1-debug/paradox-1.6.1-28-debug.apk) в папку `dist` под именем `paradox-1.6.1-28-debug.apk`.
 
 1. Открой PowerShell в корне проекта. При первом запуске скачай модель командой `ollama pull gemma3:12b`.
 2. Выполни `./server/online.ps1`. Сервер запустится в фоне.
-3. Открой [страницу кода](http://127.0.0.1:18767/token) на том же компьютере. На телефоне зайди в «Онлайн» → «Подключение ИИ» → «Собственный сервер».
+3. Открой [страницу кода](http://127.0.0.1:18767/token) на том же компьютере. На телефоне зайди в «Настройки» → «Подключение ИИ» → «Собственный сервер».
 4. В публичной сборке имя сервера не заполнено. Перенеси его со страницы в поле «Имя сервера», введи восемь цифр и нажми «Подключить». Код одноразовый, действует пять минут. Обновление страницы заменяет его.
 
 **После подключения** телефон запоминает доступ. Кнопка «Получить код на телефоне» откроет встроенную страницу с новым кодом. Для другого устройства выбери «Подключить другой телефон». Делись приглашением только с теми, кому доверяешь полный доступ к ИИ и создание новых приглашений.
 
 **Что важно знать.** Компьютер с моделью должен оставаться включённым. Обсуждение и данные авторизации проходят через Cloudflare на этот компьютер. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) предназначены для тестирования. После перезапуска туннеля адрес и доступ меняются. Повтори шаги 3–4. Для остановки выполни `./server/online.ps1 -StopOnline`.
-
-В версии 1.6.1 подключение доступно через «Настройки» → «Подключение ИИ». Для собственного сервера бери скрипты этой ветки.
 
 ## Локальная отладка по USB
 
