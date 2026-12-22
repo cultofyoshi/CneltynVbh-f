@@ -81,7 +81,7 @@ for (const [width, height] of [[320, 480], [360, 800], [390, 844], [412, 915]]) 
     assert.equal(session.screenName(), "ai-create")
     fail = true
     await tap("ai-surprise", "ai-generation-request")
-    assert.ok(session.find("Не удалось связаться"))
+    assert.ok(session.find("Сейчас не удаётся связаться с ИИ"))
     fail = false
     await tap("ai-retry", "ai-generation-request")
     assert.equal(session.find("ai-retry"), null)

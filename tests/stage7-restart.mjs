@@ -1,3 +1,4 @@
+import { paragraphs } from "../src/ui/theme.ts"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
@@ -61,6 +62,11 @@ function checkHomeShortcut(session) {
     return
   }
   assert.ok(shortcuts, "Home shortcut missing on " + session.screenName())
+  if (["journal","mirror"].includes(session.screenName())) {
+    assert.ok(session.find("main-tabs"))
+    assert.ok(shortcuts.rect.y >= session.find("page-scroll").rect.y + session.find("page-scroll").rect.height)
+    return
+  }
   assert.ok(back, "Back shortcut missing on " + session.screenName())
   const footer = requiredNode(session, "home-shortcut-footer")
   const scroll = requiredNode(session, "page-scroll")
@@ -151,7 +157,7 @@ async function verifyRecord(session, index, entry) {
   assert.equal(rowText.includes("Позиция изменена"), entry.initialPosition !== entry.finalPosition)
   await tap(session, "history-row-" + index, "history-record")
   screenText(session, dilemma.title)
-  screenText(session, dilemma.question)
+  screenText(session, paragraphs(dilemma.question))
   assert.equal(requiredNode(session, "completion-time").text, displayedTime(entry.completedAt))
   screenText(session, "Исходная позиция · " + position(entry.initialPosition))
   screenText(session, "Итоговая позиция · " + position(entry.finalPosition))
@@ -251,7 +257,7 @@ async function verifyRepeatAnswers(session, disk) {
   await verifyRecord(session, 0, originalPassage)
   await tap(session, "answer-again", "dilemma")
   screenText(session, dilemma.title)
-  screenText(session, dilemma.question)
+  screenText(session, paragraphs(dilemma.question))
   assert.equal(session.find("record-reasoning"), null)
   assert.ok(session.find("choose-A") && session.find("choose-B"))
   await tap(session, "passage-back", "history-record")
@@ -552,7 +558,7 @@ async function verifyExpandedCatalogs(session) {
   }
   await stats(0, 0)
   const viewport = requiredNode(session, "page-scroll").rect
-  for (const target of ["PARADOX", "Проверь, почему ты так думаешь", "home-ticker"]) {
+  for (const target of ["PARADOX", "featured-title", "featured-start"]) {
     const { y, height } = requiredNode(session, target).rect
     assert.ok(y >= viewport.y && y + height <= viewport.y + viewport.height, target + " requires scrolling")
   }
@@ -565,7 +571,7 @@ async function verifyExpandedCatalogs(session) {
     await tap(session, "open-offline", "offline")
     await tap(session, "open-categories", "categories")
     const button = requiredNode(session, "open-" + category)
-    const [label] = button.children[0].children
+    const label = requiredNode(session, title)
     assert.equal(label.text, title)
     assert.equal((label.lines ?? [label.text]).join(" "), title)
     assert.ok(label.rect.x >= button.rect.x && label.rect.x + label.rect.width <= button.rect.x + button.rect.width)

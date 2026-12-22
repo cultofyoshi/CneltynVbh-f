@@ -19,10 +19,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val engine: LecodesEngine = LecodesEngine(application.applicationContext)
 
+    val reading = ReadingService(application, engine)
     private var screen = java.lang.ref.WeakReference<Activity>(null)
 
     init {
         registerParadoxNetwork(engine, application)
+        engine.registerService("paradox.bars") { _, _ ->
+            io.letary.lecodes.services.Services.Instance(onCall = { call ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    screen.get()?.window?.let { window ->
+                        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                        val light = !call.args.optBoolean(0)
+                        bars.isAppearanceLightStatusBars = light
+                        bars.isAppearanceLightNavigationBars = light
+                    }
+                    call.resolve(true)
+                }
+            })
+        }
         engine.registerService("paradox.connectionPage") { _, _ ->
             io.letary.lecodes.services.Services.Instance(onCall = { call ->
                 val code = call.args.optString(0)
@@ -32,7 +46,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         call.reject("unavailable")
                     } else {
                         try {
-                            showConnectionPage(activity, code, call.method == "invite", call.method == "code")
+                            showConnectionPage(activity, code, call.method == "invite", call.method == "code",
+                                call.args.optString(1),call.args.optDouble(2,1.0))
                             call.resolve(true)
                         } catch (_: Exception) { call.reject("unavailable") }
                     }
@@ -47,6 +62,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        reading.close()
         engine.dispose()
         super.onCleared()
     }
@@ -57,7 +73,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         engine.attach(activity)
         if (!isCreated) {
             val code = getApplication<Application>().assets.open("app.js").bufferedReader().use { it.readText() }
-            engine.run("globalThis.__paradoxPairHost = " + JSONObject.quote(BuildConfig.PAIR_HOST) + ";\n" +
+            val config = activity.resources.configuration
+            val dark = (config.uiMode and 48) == 32
+            engine.run("globalThis.__reading = {scale:${config.fontScale},dark:$dark};\n" +
+                "globalThis.__paradoxPairHost = " + JSONObject.quote(BuildConfig.PAIR_HOST) + ";\n" +
                 "globalThis.__paradoxReviewUrl = " + JSONObject.quote(BuildConfig.REVIEW_URL) + ";\n" + code)
             isCreated = true
         }

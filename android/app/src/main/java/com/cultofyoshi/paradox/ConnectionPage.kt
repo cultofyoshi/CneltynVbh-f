@@ -25,16 +25,22 @@ private fun qrSvg(code: String): String {
     }
 }
 
-internal fun showConnectionPage(activity: Activity, code: String, invite: Boolean, short: Boolean) {
+internal fun showConnectionPage(activity: Activity, code: String, invite: Boolean, short: Boolean, mode: String, size: Double) {
     if (short) require(Regex("[0-9]{8}").matches(code))
     else if (invite) require(Regex("""https://[a-z0-9-]{1,63}\.trycloudflare\.com/join#[a-f0-9]{64}""").matches(code))
     else require(code.isEmpty() || Regex("px1-[a-z0-9][a-z0-9-]{0,62}\\.[a-f0-9]{48}").matches(code))
     val dialog = Dialog(activity)
     dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-    val color = Color.rgb(24,88,76)
-    val paper = Color.rgb(240,246,243)
+    val config = activity.resources.configuration
+    val dark = mode == "night" || (mode == "system" && (config.uiMode and 48) == 32)
+    val scale = maxOf(size, config.fontScale.toDouble()).coerceIn(1.0,2.0)
+    val paperHex = if (dark) "#141C1A" else "#F8F7F1"
+    val ink = if (dark) "#FAF6EB" else "#192D27"
+    val color = Color.parseColor(if (dark) "#A3DBC2" else "#174F42")
+    val paper = Color.parseColor(paperHex)
     val page = WebView(activity).apply {
         settings.apply {
+            textZoom = (scale * 100).toInt()
             javaScriptEnabled = false
             allowFileAccess = false
             allowContentAccess = false
@@ -54,7 +60,9 @@ internal fun showConnectionPage(activity: Activity, code: String, invite: Boolea
         content.addView(Button(activity).apply {
             text = label
             isAllCaps = false
-            setTextColor(if (primary) Color.WHITE else color)
+            minHeight = (48 * activity.resources.displayMetrics.density).toInt()
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, (17 * scale).toFloat())
+            setTextColor(if (primary) paper else color)
             setBackgroundColor(if (primary) color else paper)
             setOnClickListener { action(this) }
         }, LinearLayout.LayoutParams(-1,-2))
@@ -63,7 +71,7 @@ internal fun showConnectionPage(activity: Activity, code: String, invite: Boolea
         """<h1>Первое подключение</h1>
         <p>Вернись к подключению и нажми «Запросить доступ». Получи 6 цифр и введи их на компьютере в окне PARADOX Online. Там же доступен второй QR-код.</p>
         <p>Считай его камерой, скопируй текст целиком и вставь в поле «Личный код» на предыдущем экране.</p>
-        <p>Если другой телефон уже подключён, открой на нём «Онлайн» → «Подключение ИИ» → «Страница с кодом».</p>"""
+        <p>Если другой телефон уже подключён, открой на нём «Настройки» → «Подключение ИИ» → «Страница с кодом».</p>"""
     } else {
         if (invite) button("Поделиться ссылкой", true) {
             val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -102,10 +110,10 @@ internal fun showConnectionPage(activity: Activity, code: String, invite: Boolea
     page.loadDataWithBaseURL(null, """<!doctype html><html lang="ru"><head>
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
-      <style>body{background:#f0f6f3;color:#193e37;margin:18px;font:16px/1.4 sans-serif}
+      <style>body{background:$paperHex;color:$ink;overflow-wrap:anywhere;margin:18px;font:16px/1.4 sans-serif}
       h1{font-size:25px;margin:6px 0}p{margin:8px 0}small{font-weight:bold;letter-spacing:2px}
       svg{display:block;width:100%;max-width:290px;margin:auto;background:white;border-radius:12px}
-      code{display:block;padding:10px;background:#dcece6;word-break:break-all;margin:10px 0;font:14px monospace}
-      .note{font-size:14px;color:#49635b}</style></head>
+      code{display:block;padding:10px;color:#192d27;background:#dcece6;word-break:break-all;margin:10px 0;font:14px monospace}
+      .note{font-size:16px;color:$ink}</style></head>
       <body><small>PARADOX</small>$body</body></html>""","text/html","UTF-8",null)
 }

@@ -23,19 +23,62 @@ import { createReflectionSession, hasDraftText, oppositePosition, otherSideFor, 
 import { maxDialogueAnswer, maxDialogueReplies, maxReviewAnswer, requestArgumentReview, type DialogueMessage, type ReviewInput, type ReviewResult } from "./src/argumentReview"
 
 const categories = Object.keys(categoryTitles) as Category[]
-const pageColor = "#F0F6F3"
-const accentColor = "#216456"
-const accentPressed = "#174A40"
-const surfaceColor = "#FFFFFF"
-const surfacePressed = "#D9EBE4"
-const primaryText = "#203230"
-const mutedColor = "#4A645D"
-const accentText = "#18584C"
-const lineColor = "#CCDCD5"
-const softAccent = "#E1F0EA"
-const onAccent = "#FFFFFF"
-const gutter = 20
-const surfaceRadius = 16
+
+import {day,night,readPreferences,readingKey,displayDate,paragraphs,type Preferences} from "./src/ui/theme"
+const platformReading=(globalThis as {__reading?:{dark:boolean;scale:number}}).__reading
+let prefs=readPreferences(localStorage)
+let {pageColor,surfaceColor,primaryText,mutedColor,accentColor,accentPressed,accentText,onAccent,
+  softAccent,surfacePressed,lineColor,danger,dangerBg,warm}=day
+let bars:Service|undefined
+function setPalette(){
+  const dark=prefs.mode==="night" || (prefs.mode==="system" && platformReading?.dark)
+  if(typeof Service!=="undefined"&&Service.isSupported("paradox.bars")){
+    bars??=Service("paradox.bars")
+    void bars.call("theme",!!dark).catch(()=>{})
+  }
+  ;({pageColor,surfaceColor,primaryText,mutedColor,accentColor,accentPressed,accentText,onAccent,
+    softAccent,surfacePressed,lineColor,danger,dangerBg,warm}=dark?night:day)
+}
+setPalette()
+function sp(n:number){
+  return Math.round(n*Math.min(2,Math.max(prefs.size,platformReading?.scale||1)))
+}
+const gutter=20
+const surfaceRadius=16
+function section(t:string){
+  return wrappedText(t).style({color:primaryText,fontWeight:700,fontSize:sp(22),lineHeight:sp(28)})
+}
+function chatBubble(who:string,text:string,name?:string){
+  const mine=who==="Ты"
+  return textBlock(who,text,name).style({p:16,bgColor:mine?softAccent:surfaceColor,
+    ml:mine?20:0,mr:mine?0:20,borderRadius:18,borderTopLeftRadius:mine?18:3,borderTopRightRadius:mine?3:18})
+}
+const voiceText=signal("")
+let reader:Service|undefined
+let readEpoch=0
+function stopReading(){
+  readEpoch++
+  voiceText.value=""
+  if(reader)void reader.call("stop").catch(()=>{})
+}
+function listen(text:string){
+  if(typeof Service==="undefined"||!Service.isSupported("paradox.read"))return []
+  const issue=signal("")
+  async function tap(){
+    if(voiceText.value){stopReading();return}
+    const epoch=++readEpoch
+    issue.value=""
+    voiceText.value=text
+    try{
+      reader??=Service("paradox.read")
+      const result=await reader.call("speak",text)
+      if(epoch===readEpoch&&result!=="done")issue.value="Нет доступного русского голоса. Установи офлайн-голос в настройках синтеза речи Android."
+    }catch{if(epoch===readEpoch)issue.value="Не удалось начать чтение. Проверь синтез речи Android."}
+    if(epoch===readEpoch)voiceText.value=""
+  }
+  return [UIColumn(()=>[action(voiceText.value?"Остановить чтение":"Прослушать","listen",tap),
+    ...(issue.value?[validationText(issue.value)]:[])]).style({gap:6})]
+}
 const transition = { transition: "none" } as const
 const nextCategoryDilemma = createCategoryDilemmaPicker()
 let previousOfflineDilemmaId: string | undefined
@@ -46,25 +89,25 @@ function wrappedText(text: string) {
 
 function action(label: string | ReturnType<typeof UIColumn>, name: string, onTap: () => void, accent = false) {
   const content = typeof label === "string"
-    ? wrappedText(label).style({ color: accent ? onAccent : primaryText, fontSize: 17,
+    ? wrappedText(label).style({ color: accent ? onAccent : primaryText, fontSize: sp(18), lineHeight:sp(24),textAlign:accent||name==="featured-change"?"center":"start",
       fontWeight: accent ? 700 : 600 })
     : label.style({ minWidth: 0, alignSelf: "stretch" })
   return UIButton(content)
     .named(name)
-    .style({ bgColor: accent ? accentColor : pageColor, px: accent ? 16 : 12, py: 12,
-      minHeight: accent ? 54 : 48, minWidth: 0, alignSelf: "stretch",
-      borderBottomWidth: accent ? 0 : 1, borderBottomColor: lineColor,
-      flexDirection: "column", justifyContent: "center", alignItems: "stretch", borderRadius: accent ? 9 : 0,
+    .style({ bgColor: accent ? accentColor : surfaceColor, px:16, py: 14,
+      minHeight: accent ? 58 : 52, minWidth: 0, alignSelf: "stretch",
+      borderWidth: accent ? 0 : 1, borderColor: lineColor,
+      flexDirection: "column", justifyContent: "center", alignItems: "stretch", borderRadius: 16,
       $pressed: { bgColor: accent ? accentPressed : surfacePressed, opacity: 0.86 } })
-    .onClick(onTap)
+    .onClick(()=>onTap())
 }
 
 function body(text: string) {
-  return wrappedText(text).style({ color: primaryText, fontSize: 17, lineHeight: 25 })
+  return wrappedText(text).style({ color: primaryText, fontSize: sp(19), lineHeight: sp(28) })
 }
 
 function caption(text: string) {
-  return wrappedText(text).style({ color: mutedColor, fontSize: 15, lineHeight: 22 })
+  return wrappedText(text).style({ color: mutedColor, fontSize: sp(16), lineHeight: sp(23) })
 }
 
 function intro(title: string, description: string) {
@@ -78,6 +121,7 @@ function textBlock(label: string, text: string, name?: string) {
 }
 
 type PageOptions = {
+  tab?:number
   footer?: ReturnType<typeof UIColumn>
   onBack?: () => void
   hasDraft?: () => boolean
@@ -87,15 +131,15 @@ type PageOptions = {
 
 function navigationButton(label: string, icon: ReturnType<typeof UIImage>, name: string, onTap: () => void) {
   return UIButton(UIRow(
-    icon.style({ width: 18, height: 18, flexShrink: 0 }),
-    UIText(label).style({ color: accentText, fontSize: 15, fontWeight: 700, minWidth: 0, flexShrink: 1 })
+    icon.style({ width: 18, height: 18, flexShrink: 0,tintColor:accentText }),
+    UIText(label).style({ color: accentText, fontSize: Math.min(20,sp(16)), fontWeight: 700, minWidth: 0, flexShrink: 1 })
   ).style({ gap: 8, minWidth: 0, flexShrink: 1, alignItems: "center" }))
     .named(name)
     .style({
-      minHeight: 48, minWidth: 0, flexShrink: 1, px: 14, py: 10, borderRadius: 8, bgColor: surfaceColor,
+      minHeight: 48, minWidth: 0, flexShrink: 1, px: 10, py: 10, borderRadius: 14, bgColor: surfaceColor,
       borderWidth: 1, borderColor: lineColor, $pressed: { bgColor: surfacePressed },
     })
-    .onClick(onTap)
+    .onClick(()=>onTap())
 }
 
 function popScreen() {
@@ -105,7 +149,8 @@ function popScreen() {
 function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
   const onBack = options.onBack ?? popScreen
   const footer = options.footer ? [options.footer] : []
-  if (options.showNavigation !== false) {
+  if (options.tab) footer.push(UIColumn(tabs(options.tab)))
+  else if (options.showNavigation !== false) {
     const navigation = UIRow(
       navigationButton("Назад", UIImage(assetIcon("lucide:arrow-left", { color: "#18584C" })), "passage-back", onBack),
       navigationButton("На главную", UIImage(assetIcon("lucide:house", { color: "#18584C" })), "back-home", () => {
@@ -130,13 +175,13 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
 }
 
 function heading(text: string) {
-  return wrappedText(text).style({ color: primaryText, fontSize: 29, lineHeight: 35, fontWeight: 700 })
+  return wrappedText(text).style({ color: primaryText, fontSize: Math.min(sp(30),Math.floor(device.width/7)), lineHeight: Math.min(sp(37),Math.floor(device.width/5.5)), fontWeight: 700 })
 }
 
 function metadata(dilemma: Dilemma) {
   if (isGeneratedDilemma(dilemma)) return caption("Создано ИИ · " + categoryTitles[dilemma.category])
   return wrappedText(categoryTitles[dilemma.category] + " · Дилемма №" + dilemma.id)
-    .style({ color: accentText, fontSize: 16, fontWeight: 600 })
+    .style({ color: accentText, fontSize:sp(16), fontWeight: 600 })
 }
 
 function positionLabel(position: Position) {
@@ -160,6 +205,7 @@ function confirmDraftExit(label: string, name: string, onDiscard: () => void) {
 }
 
 const sourceActions = {
+  featured:{confirm:"Выйти на главную",discard:"discard-featured"},
   category: { confirm: "Вернуться к категориям", discard: "discard-and-return-to-categories" },
   random: { confirm: "Вернуться к случайной дилемме", discard: "discard-and-return-to-offline" },
   collection: { confirm: "Вернуться к подборке", discard: "discard-and-return-to-collection" },
@@ -169,7 +215,7 @@ const sourceActions = {
 }
 
 type PassageSource =
-  | { kind: "category" | "collection" | "online" | "generated" }
+  | { kind: "featured" | "category" | "collection" | "online" | "generated" }
   | { kind: "random"; onReturn: () => void }
   | { kind: "record"; repeat: RepeatAttempt }
 
@@ -200,14 +246,14 @@ function hasPassageDraft(session: ReflectionSession) {
 }
 
 function validationText(text: string) {
-  return wrappedText(text).style({ color: "#842945", fontSize: 15 })
+  return wrappedText(text).style({ color: danger, fontSize: sp(17) })
 }
 
 function draftField(name: string, placeholder: string, value: string, update: (text: string) => void) {
   const message = signal("")
   let storedValue = value
   const input = UITextArea().style({
-    minHeight: 92, maxHeight: 168, minWidth: 0, alignSelf: "stretch", px: 12, py: 12, fontSize: 19,
+    minHeight: 116, maxHeight: 200, minWidth: 0, alignSelf: "stretch", px: 12, py: 12, fontSize:sp(19),
     bgColor: surfaceColor, color: primaryText, borderRadius: surfaceRadius,
     borderWidth: 1, borderColor: lineColor,
     placeholder, placeholderColor: mutedColor, keyboardShrink: true,
@@ -232,7 +278,7 @@ function draftField(name: string, placeholder: string, value: string, update: (t
   }
 
   return {
-    content: UIColumn(input, UIColumn(() => message.value ? [validationText(message.value)] : []))
+    content: UIColumn(...(name==="dialogue-input"||name==="classic-input"?[caption("Твой ответ")]:name==="story-chat-input"?[caption("Твой вопрос")]:name==="story-input"?[caption("Твоё действие")]:[]),input, UIColumn(() => message.value ? [validationText(message.value)] : []))
       .style({ gap: 4 }),
     leave,
     restore,
@@ -315,7 +361,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
   }
 
   const errors = {
-    access: "Личный код отклонён. Проверь подключение в разделе «Онлайн».",
+    access: "Личный код отклонён. Проверь подключение в настройках ИИ.",
     network: "Связь прервалась. Можно повторить запрос или завершить обсуждение.",
     daily: dailyMessage,
     limited: "Слишком много запросов. Попробуй немного позже.",
@@ -327,9 +373,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
   }
 
   function bubble(message: DialogueMessage, index: number) {
-    return textBlock(message.role === "user" ? "Ты" : "Собеседник", message.text, "dialogue-message-" + index)
-      .style({ p: 14, bgColor: message.role === "assistant" ? softAccent : surfaceColor,
-        borderLeftColor: message.role === "assistant" ? accentColor : lineColor, borderLeftWidth: 3, borderRadius: 4 })
+    return chatBubble(message.role==="user"?"Ты":"ИИ",message.text,"dialogue-message-"+index)
   }
 
   const screen = passagePage("argument-review", UIColumn(
@@ -355,7 +399,7 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
       ? [field.content] : []),
     UIColumn(() => {
       if (!consent.value) return []
-      if (waiting.value) return [body("Собеседник обдумывает ответ… Это может занять до минуты.").named("review-waiting")]
+      if (waiting.value) return [body("ИИ обдумывает ответ… Это может занять до минуты.").named("review-waiting")]
       const error = failure.value
       if (error === "expired") return [
         body(errors.expired).named("review-error"),
@@ -380,9 +424,10 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
       const turns = transcript.value.length / 2
       if (!turns || waiting.value || failure.value || turns >= maxDialogueReplies) return []
       return [
-        caption("Обменов репликами " + turns + " из " + maxDialogueReplies),
+        caption("Ответов ИИ · " + turns + " из " + maxDialogueReplies),
         ...(!composing.value ? [
           caption("Можно вставить в поле и изменить"),
+          action("Объяснить проще","suggest-simple",()=>field.suggest("Объясни последнюю мысль проще, на примере.")).style({minHeight:48,py:10}),
           action("Попросить контрпример", "suggest-example", () =>
             field.suggest("Приведи другой конкретный пример, в котором мой довод не сработает.")),
           action("Усилить мою позицию", "suggest-support", () =>
@@ -403,12 +448,12 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
 }
 
 function openReasoning(dilemma: Dilemma, position: Position, session: PassageFlow) {
-  const field = draftField("reasoning-input", "Твоё обоснование", session.reasoning,
+  const field = draftField("reasoning-input", "Для меня важно…", session.reasoning,
     text => { session.reasoning = text })
   const screen = passagePage("reasoning", UIColumn(
-    intro("Своё рассуждение", "Почему ты выбрал эту позицию?"),
+    intro("Почему ты так решил?", "Объясни свой выбор хотя бы одной фразой."),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
-    field.content,
+    section("Твоя мысль"),field.content,
     ...(session.source.kind === "online" || isGeneratedDilemma(dilemma) ? [action("Проверить аргумент с ИИ", "open-review", () => {
       const answer = field.read("Напиши хотя бы одну мысль для разбора.", maxReviewAnswer)
       if (answer !== null) openArgumentReview({
@@ -435,7 +480,7 @@ function openOtherSide(dilemma: Dilemma, initial: Position, session: PassageFlow
   const screen = passagePage("other-side", UIColumn(
     intro("Другая сторона", "Попробуй привести сильный аргумент за противоположную позицию."),
     textBlock("Защити позицию · " + positionLabel(side.position), side.text),
-    caption(side.hint),
+    caption(side.hint),caption("Аргумент за другую сторону · можно пропустить"),
     field.content,
     action("Дальше", "other-side-next", () => {
       const argument = field.read("Добавь аргумент или пропусти этот шаг.")
@@ -610,7 +655,7 @@ function completionTime(completedAt: string) {
 
 function deleteAction(label: string, name: string, onTap: () => void) {
   return action(label, name, onTap).style({
-    bgColor: "#F9EAF0", borderBottomColor: "#E6BDCC", $pressed: { bgColor: "#F0D8E2" },
+    bgColor: dangerBg, borderColor:danger, $pressed: {opacity:0.7},
   })
 }
 
@@ -638,7 +683,8 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
   Router.push(page("history-record", UIColumn(
     metadata(dilemma),
     UIColumn(heading(dilemma.title), completionTime(entry.completedAt)).style({ gap: 5 }),
-    body(dilemmaContext(dilemma)).style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
+    body(paragraphs(dilemmaContext(dilemma))),
+    ...listen([dilemma.title,dilemmaContext(dilemma),dilemma.positionA,dilemma.positionB].join(". ")),
     textBlock("Исходная позиция · " + positionLabel(entry.initialPosition), positionText(dilemma, entry.initialPosition)),
     textBlock("Итоговая позиция · " + positionLabel(entry.finalPosition), positionText(dilemma, entry.finalPosition)),
     ...(comparison ? [body(comparison)] : []),
@@ -646,7 +692,7 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
     textBlock("Аргумент за другую сторону", entry.skippedOtherSide
       ? "Шаг пропущен" : entry.otherSideArgument ?? "", "record-argument"),
     ...(entry.principleBoundary ? [UIColumn(
-      heading("Граница принципа").style({ fontSize: 22 }),
+      heading("Граница принципа").style({ fontSize:sp(22) }),
       boundaryChoices(entry.principleBoundary.choices),
       ...(samePromiseChoice(entry.principleBoundary.choices) ? [caption("Мой ответ не изменился")] : []),
       textBlock("Твой вывод", entry.principleBoundary.explanation, "record-principle-boundary"),
@@ -712,7 +758,7 @@ function openAnswerChanges() {
       }
       return [
         ...(dilemmaGroups.length === 0 ? [] : [
-          heading("Дилеммы").style({ fontSize: 22 }),
+          heading("Дилеммы").style({ fontSize:sp(22) }),
           ...dilemmaGroups.map(group => {
             const snapshot = personalityMemory.getAll().find(entry => entry.dilemmaId === group.id)?.generatedDilemma
             const dilemma = resolveDilemma(group.id, snapshot)
@@ -722,7 +768,7 @@ function openAnswerChanges() {
           }),
         ]),
         ...(classicGroups.length === 0 ? [] : [
-          heading("Популярные дилеммы").style({ fontSize: 22 }),
+          heading("Популярные дилеммы").style({ fontSize:sp(22) }),
           ...classicGroups.map(group => {
             const experiment = classicExperiments.find(item => item.id === group.id)
             return experiment ? action(infoCard(experiment.title, body("Попыток: " + group.count),
@@ -795,34 +841,43 @@ function openQuestionTimeline(question: TimelineQuestion) {
   }), transition)
 }
 
-function openMirror() {
+function openMirror(replace=false) {
   const narrative=storyStats()
   const classicsCount = signal(classicMemory.getAll().length)
   const profile = signal(buildPersonalityProfile(personalityMemory.getAll()))
-  Router.push(page("mirror", UIColumn(
-    heading("Моя статистика"),
+  const completedStories=signal(summary(stories.all()).complete)
+  const screen=page("mirror", UIColumn(
+    heading("Обо мне"),section("Моя статистика"),
     UIColumn(() => [
+      body("Всего ответов · "+(profile.value.completedCount+classicsCount.value)+"\nПройдено историй · "+completedStories.value),
       wrappedText("Завершено дилемм: " + profile.value.completedCount)
-        .style({ color: primaryText, fontSize: 19, fontWeight: 700 }),
+        .style({ color: primaryText, fontSize:sp(19), fontWeight: 700 }),
       caption("Ответов на популярные дилеммы: " + classicsCount.value).named("classic-count"),
       ...(Object.values(profile.value.history).some(attempts => attempts[0].generatedDilemma) ? [
         caption("Прохождений дилемм, созданных ИИ: " + Object.values(profile.value.history)
           .filter(attempts => attempts[0].generatedDilemma).reduce((sum, attempts) => sum + attempts.length, 0)),
       ] : []),
       wrappedText("Пересмотров позиции: " + profile.value.revisions)
-        .style({ color: mutedColor, fontSize: 16 }),
+        .style({ color: mutedColor, fontSize:sp(16) }),
     ]).style({ gap: 7, p: 16, borderRadius: surfaceRadius, bgColor: softAccent }),
     action("История дилемм", "open-history", openHistory),
     action("Ответы на популярные дилеммы", "mirror-classics", openClassicAnswers),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     narrative.block,
-    UIColumn(() => mirrorObservations(profile.value)
-      .map((text, index) => body(text).named("mirror-observation-" + index))).style({ gap: 16 })
-  ).style({ gap: 16 })).onOpen(() => {
+    UIColumn(()=>!profile.value.completedCount&&!classicsCount.value?[action("Выбрать первый вопрос","mirror-begin",openOffline,true)]:[]),
+    UIColumn(()=>{
+      const counts=categories.map(k=>({label:categoryTitles[k],n:Object.values(profile.value.history).flat().filter(p=>p.category===k).length})).filter(c=>c.n).sort((a,b)=>b.n-a.n)
+      return counts.length?[section("Мои любимые темы"),...counts.slice(0,3).map(c=>UIColumn(body(c.label+" · "+c.n),UIColumn().style({height:6,borderRadius:3,bgColor:accentText,width:(100*c.n/counts[0].n+"%") as `${number}%`})).style({gap:6}))]:[caption("Начни с вопроса на главной. Здесь ты увидишь, какие темы чаще выбираешь.")]
+    }).style({gap:8}),
+    UIColumn(() => {const observations=mirrorObservations(profile.value); return observations.length?[section("Как я принимаю решения"),...observations.map((text, index) => body(text).named("mirror-observation-" + index))]:[]}).style({ gap: 16 })
+  ).style({ gap: 16 }),{tab:2}).onOpen(() => {
+    completedStories.value=summary(stories.all()).complete
     narrative.refresh()
     classicsCount.value = classicMemory.getAll().length
     profile.value = buildPersonalityProfile(personalityMemory.getAll())
-  }), transition)
+  })
+  if(replace)Router.replace(screen,transition)
+  else Router.push(screen,transition)
 }
 
 function openOutcome(dilemma: Dilemma, initial: Position, session: PassageFlow, otherSide: OtherSideAnswer) {
@@ -835,7 +890,7 @@ function openOutcome(dilemma: Dilemma, initial: Position, session: PassageFlow, 
 
   const opposite = oppositePosition(initial)
   Router.push(passagePage("outcome", UIColumn(
-    intro("Итог", "После рассуждения ты сохраняешь свой выбор или меняешь позицию?"),
+    intro("Ты изменил своё мнение?", "Сравни оба варианта и выбери, какой тебе ближе сейчас."),
     textBlock("Исходная позиция · " + positionLabel(initial), positionText(dilemma, initial)),
     textBlock("Другая позиция · " + positionLabel(opposite), positionText(dilemma, opposite)),
     action("Оставить свой выбор", "keep-position", () => finish("keep"), true),
@@ -847,10 +902,11 @@ function openOutcome(dilemma: Dilemma, initial: Position, session: PassageFlow, 
 
 function openCounterargument(dilemma: Dilemma, position: Position, session: PassageFlow) {
   Router.push(passagePage("counter-" + position, UIColumn(
-    UIColumn(caption(dilemma.title), heading("Контраргумент")).style({ gap: 5 }),
+    UIColumn(caption(dilemma.title), heading("Посмотри с другой стороны")).style({ gap: 5 }),
     textBlock("Возражение к позиции " + positionLabel(position), counterargumentFor(dilemma, position))
       .style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
     textBlock("Твой выбор · " + positionLabel(position), positionText(dilemma, position)),
+    ...listen(counterargumentFor(dilemma,position)),
     action("Дальше", "open-reasoning", () => {
       if (isGeneratedDilemma(dilemma)) openOtherSide(dilemma, position, session)
       else openReasoning(dilemma, position, session)
@@ -866,14 +922,14 @@ function openDilemma(category: Category) {
 }
 
 function positionCard(dilemma: Dilemma, position: Position, onTap: () => void) {
-  const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: 18, textAlign: "center" }))
-    .style({ width: 32, height: 32, flexShrink: 0, justifyContent: "center", alignItems: "center",
+  const letter = UIColumn(heading(positionLabel(position)).style({ fontSize: sp(18), lineHeight:sp(24), textAlign: "center" }))
+    .style({ width: sp(32), minHeight: sp(32), flexShrink: 0, justifyContent: "center", alignItems: "center",
       bgColor: softAccent, borderRadius: 9 })
   const description = body(positionText(dilemma, position)).style({
     width: 0, flexGrow: 1, flexShrink: 1, flexBase: 0, minWidth: 0 })
   const row = UIRow(letter, description).style({ width: "100%", gap: 10, alignItems: "center" })
   return action(UIColumn(row).style({ width: "100%", flexShrink: 1, minWidth: 0 }), "choose-" + position, onTap)
-    .style({ minHeight: 56, alignSelf: "stretch", py: 12, px: 4 })
+    .style({ minHeight: 56, alignSelf: "stretch", py: 16, px: 12 })
 }
 
 function dilemmaContext(dilemma: Dilemma) {
@@ -890,7 +946,8 @@ function startDilemma(dilemma: Dilemma, source: PassageSource, replace = false, 
 
   const screen = passagePage("dilemma", UIColumn(
     UIColumn(metadata(dilemma), heading(dilemma.title).named("dilemma-title")).style({ gap: 5 }),
-    body(dilemmaContext(dilemma)).style({ pl: 14, py: 8, borderLeftWidth: 3, borderLeftColor: accentColor }),
+    body(paragraphs(dilemmaContext(dilemma))),
+    ...listen([dilemma.title,dilemmaContext(dilemma),dilemma.positionA,dilemma.positionB].join(". ")),
     positionCard(dilemma, "A", () => pick("A")),
     positionCard(dilemma, "B", () => pick("B")),
     ...(regenerate && isGeneratedDilemma(dilemma) ? [action("Другая дилемма", "ai-regenerate", regenerate),
@@ -903,10 +960,10 @@ function startDilemma(dilemma: Dilemma, source: PassageSource, replace = false, 
 function openCategories() {
   Router.push(page("categories", UIColumn(
     heading("Категории"),
-    ...categories.map(category => action(
-      infoCard(categoryTitles[category], caption(categoryDescriptions[category])),
-      "open-" + category, () => openDilemma(category)
-    ).style({ py: 9 }))
+    ...categories.map((category,i)=>menuRow([UIImage(assetIcon("lucide:user-round")),UIImage(assetIcon("lucide:scale")),
+      UIImage(assetIcon("lucide:compass")),UIImage(assetIcon("lucide:feather")),UIImage(assetIcon("lucide:book-open")),
+      UIImage(assetIcon("lucide:lightbulb")),UIImage(assetIcon("lucide:landmark"))][i],categoryTitles[category],categoryDescriptions[category],
+      "open-"+category,()=>openDilemma(category)))
   ).style({ gap: 8 })), transition)
 }
 
@@ -918,12 +975,12 @@ function openOffline() {
   }
   const dilemma = signal(nextRandomDilemma())
   Router.push(page("offline", UIColumn(
-    intro("Офлайн", "Дилеммы и мысленные эксперименты доступны без подключения к сети."),
+    intro("Выбрать вопрос", "Готовые вопросы можно читать без интернета."),
     UIColumn(() => {
       // Rebuild the card to remeasure its title on native Android when it changes.
       const current = dilemma.value
       return [action(UIColumn(heading("Случайная дилемма").style({ color: onAccent, fontSize: 21 }),
-        caption(current.title).style({ color: "#D9F0E7" }).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
+        caption(current.title).style({ color: onAccent }).named("random-dilemma-title")).style({ gap: 4 }), "open-random",
       () => startDilemma(current, { kind: "random", onReturn: () => {
         dilemma.value = nextRandomDilemma()
       } }), true)]
@@ -931,7 +988,10 @@ function openOffline() {
     action(infoCard("Категории", caption("Выбери тему, над которой хочешь подумать")),
       "open-categories", openCategories),
     action(infoCard("Популярные дилеммы", caption("Классические мысленные эксперименты со свободным ответом")),
-      "open-classics", openClassics)
+      "open-classics", openClassics),
+    action("Поиск по всем вопросам","catalog-search",searchCatalogue),
+    action("Сохранённые вопросы","catalog-saved",()=>openGeneratedLibrary()),
+    action("Создать вопрос с ИИ","catalog-ai",openCreateDilemma)
   ).style({ gap: 14 })), transition)
 }
 
@@ -969,7 +1029,7 @@ function openClassicRecord(id: string, onRemoved: (message: string) => void, fro
 
   function answerContent(answer: ClassicAnswer, label?: string) {
     return UIColumn(
-      ...(label ? [UIColumn(heading(label).style({ fontSize: 22 }), completionTime(answer.completedAt))
+      ...(label ? [UIColumn(heading(label).style({ fontSize:sp(22) }), completionTime(answer.completedAt))
         .style({ gap: 4 })] : []),
       body(answer.answer).named(label === "Предыдущий ответ" ? "classic-previous-answer" : "classic-saved-answer"),
       ...(answer.addition === undefined ? [] : [
@@ -1005,7 +1065,7 @@ function openClassicRecord(id: string, onRemoved: (message: string) => void, fro
 
 function infoCard(title: string, ...details: ReturnType<typeof UIText>[]) {
   return UIColumn(
-    wrappedText(title).style({ color: primaryText, fontSize: 20, fontWeight: 700 }),
+    wrappedText(title).style({ color: primaryText, fontSize:sp(20), fontWeight: 700 }),
     ...details
   ).style({ minWidth: 0, alignSelf: "stretch", gap: 6 })
 }
@@ -1058,7 +1118,7 @@ function openClassicExperiment(experiment: ClassicExperiment, source: PassageSou
 
     const screen = passagePage("classic-follow-up", UIColumn(
       intro("Уточняющий вопрос", experiment.followUp),
-      field.content,
+      caption("Дополнение · можно оставить пустым"),field.content,
       UIColumn(() => error.value ? [validationText(error.value)] : []),
       action("Сохранить ответ", "classic-save", save, true)
     ).style({ gap: 16 }), source, 2, {
@@ -1091,7 +1151,7 @@ function openClassics() {
     intro("Популярные дилеммы", "Выбери эксперимент и ответь своими словами."),
     action("Мои ответы", "classic-open-answers", openClassicAnswers, true),
     ...classicExperiments.map(experiment => action(
-      infoCard(experiment.title, body(experiment.description)),
+      infoCard(experiment.title, caption(experiment.description)),
       "classic-" + experiment.id,
       () => openClassicExperiment(experiment)
     ))
@@ -1104,7 +1164,7 @@ function searchList(title: string, name: string, entries: { keywords: string; re
   const query = signal("")
   const input = UIInput().named("question-search").style({
     placeholder: "Поиск по теме или вопросу", placeholderColor: mutedColor, color: primaryText,
-    fontSize: 17, minHeight: 50, minWidth: 0, px: 12, py: 10, borderWidth: 1, borderColor: lineColor,
+    fontSize:sp(17), minHeight: 50, minWidth: 0, px: 12, py: 10, borderWidth: 1, borderColor: lineColor,
     bgColor: surfaceColor, borderRadius: 12, keyboardShrink: true, $focused: { borderColor: accentText },
   })
   input.onChange(value => { query.value = clean(value) })
@@ -1124,6 +1184,15 @@ function searchList(title: string, name: string, entries: { keywords: string; re
       ]
     }).style({ gap: 10 }),
   ).style({ gap: 10 }))
+}
+
+function searchCatalogue(){
+  Router.push(searchList("Все вопросы","catalog-search",[
+    ...dilemmas.map(d=>({keywords:[d.title,d.question,categoryTitles[d.category],categoryDescriptions[d.category],d.category==="EXISTENCE"?"смысл жизни":""].join(" "),
+      render:()=>action(infoCard(d.title,caption(categoryTitles[d.category])),"find-"+d.id,()=>startDilemma(d,{kind:"category"}))})),
+    ...classicExperiments.map(c=>({keywords:[c.title,c.question,c.description,c.situation].join(" "),
+      render:()=>action(infoCard(c.title,caption(c.description)),"find-"+c.id,()=>openClassicExperiment(c))}))
+  ]),transition)
 }
 
 function openOnlineQuestions(kind: TimelineQuestion["kind"]) {
@@ -1150,7 +1219,7 @@ function openPairRequest(onPaired: () => void) {
   const server = UIInput().named("server-name").style({
     type: "url", placeholder: "Имя сервера", placeholderColor: mutedColor,
     bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1, borderColor: lineColor,
-    fontSize: 16, minHeight: 50, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
+    fontSize:sp(16), minHeight: 50, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
   })
   server.value = (globalThis as {__paradoxPairHost?: string}).__paradoxPairHost ?? ""
   async function begin() {
@@ -1192,6 +1261,14 @@ function connectionLabel() {
   return pairedServer() ? "Собственный сервер подключён" : "Нет подключения"
 }
 
+function confirmDisconnect(name:string,label:string,hint:string,confirm:()=>void){
+  return deleteAction(label,name,()=>Router.push(page("disconnect",UIColumn(
+    intro(label+"?",hint+" Ответы и истории останутся на телефоне."),
+    action("Оставить подключение","keep-access",popScreen,true),
+    deleteAction(label,"confirm-disconnect",()=>{popScreen();confirm()})
+  ).style({gap:14})),transition))
+}
+
 function openConnection() {
   const status = signal(connectionLabel())
   Router.push(page("provider", UIColumn(
@@ -1208,7 +1285,7 @@ function openCloud() {
   const message = signal("")
   const busy = signal(false)
   const code = UIInput().named("cloud-code").style({type:"password",placeholder:"Код приглашения",
-    fontSize:17,minHeight:54,px:12,py:10,bgColor:surfaceColor,color:primaryText,
+    fontSize:sp(17),minHeight:54,px:12,py:10,bgColor:surfaceColor,color:primaryText,
     placeholderColor:mutedColor,borderRadius:12,keyboardShrink:true})
   async function perform(task:()=>Promise<string>) {
     if (busy.value) return
@@ -1243,7 +1320,7 @@ function openCloud() {
       body(connectionLabel()),
       action("Использовать облако","cloud-use",connect,true),
       action("Проверить подключение","cloud-status",()=>void perform(cloudStatus)),
-      deleteAction("Отключить облачный доступ","cloud-revoke",()=>void perform(revokeCloud))
+      confirmDisconnect("cloud-revoke","Отключить облачный доступ","Для следующего подключения понадобится новое приглашение.",()=>void perform(revokeCloud))
     ] : [
       caption("Вставь одноразовый код владельца. Он действует 10 минут."),code,
       action("Активировать приглашение","cloud-activate",connect,true)
@@ -1262,10 +1339,10 @@ function openOwnConnection() {
   const input = UIInput().named("pair-code").style({
     type: "password", placeholder: "8 цифр, ссылка или личный код", placeholderColor: mutedColor,
     bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1, borderColor: lineColor,
-    fontSize: 17, minHeight: 52, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
+    fontSize:sp(17), minHeight: 52, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
   })
   const server = UIInput().named("code-server").style({
-    placeholder: "Имя сервера", placeholderColor: mutedColor, fontSize: 15,
+    placeholder: "Имя сервера", placeholderColor: mutedColor, fontSize:sp(15),
     bgColor: surfaceColor, color: primaryText, borderRadius: 12, borderWidth: 1,
     borderColor: lineColor, minHeight: 48, minWidth: 0, px: 12, py: 10, keyboardShrink: true,
   })
@@ -1344,7 +1421,7 @@ function openOwnConnection() {
       action(paired.value ? "Обновить подключение" : "Подключить", "pair-submit", connect, true),
       ...(paired.value ? [
         action("Вернуться к вопросам", "pair-done", popScreen),
-        deleteAction("Забыть код", "pair-clear", () => {
+        confirmDisconnect("pair-clear","Забыть код","Чтобы подключиться снова, понадобится код сервера.",()=>{
           if (!forgetPairing()) { message.value = "Не удалось удалить код."; return }
           input.value = ""
           paired.value = false
@@ -1401,7 +1478,7 @@ function saveGeneratedAction(dilemma: GeneratedDilemma) {
   ]).style({ gap: 6 })
 }
 
-function openGeneratedLibrary() {
+function openGeneratedLibrary(record?:GeneratedDilemma) {
   const entries = signal<GeneratedDilemma[]>([])
   const notice = signal("")
   const refresh = () => { entries.value = generatedLibrary.getAll().sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
@@ -1418,11 +1495,12 @@ function openGeneratedLibrary() {
   }
   function openSaved(dilemma: GeneratedDilemma) {
     Router.push(page("ai-bookmark-detail", UIColumn(
-      metadata(dilemma), heading(dilemma.title), body(dilemmaContext(dilemma)),
+      metadata(dilemma), heading(dilemma.title), completionTime(dilemma.createdAt), body(dilemmaContext(dilemma)),
       action("Открыть дилемму", "ai-bookmark-open", () => startDilemma(dilemma, { kind: "generated" }), true),
       action("Убрать из сохранённых", "ai-bookmark-remove", () => remove(dilemma)),
     ).style({ gap: 12 })), transition)
   }
+  if(record)return openSaved(record)
   Router.push(page("ai-library", UIColumn(
     heading("Мои дилеммы"),
     UIColumn(() => {
@@ -1452,7 +1530,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
     access: "Подключение больше не действует. Проверь код подключения.",
     daily: dailyMessage,
     limited: "Сервер занят или достигнут лимит. Попробуй немного позже.",
-    network: "Не удалось связаться с сервером.",
+    network: "Сейчас не удаётся связаться с ИИ.",
     service: "Не удалось создать подходящую дилемму. Попробуй ещё раз.",
     timeout: "ИИ не успел ответить. Попробуй ещё раз.",
     cancelled: "Запрос отменён.",
@@ -1465,7 +1543,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
       pulse.value = pulse.value === "…" ? "." : pulse.value === "." ? ".." : "…"
       animation = setTimeout(animate, 450)
     }
-    animate()
+    if(!prefs.reduce)animate()
     const candidates = [...recentGenerated.getAll(), ...generatedLibrary.getAll(),
       ...personalityMemory.getAll().flatMap(entry => entry.generatedDilemma ? [entry.generatedDilemma] : [])]
     const unique = [...new Map(candidates.map(item => [item.id, item])).values()]
@@ -1499,7 +1577,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
     UIColumn(() => status.value === "waiting" ? [
       heading("Создаём дилемму"),
       caption("ИИ подбирает ситуацию с двумя обоснованными решениями."),
-      wrappedText(pulse.value).style({ fontSize: 24, color: accentText }),
+      wrappedText(pulse.value).style({ fontSize:sp(24), color: accentText }),
       action(options.personalization ? "Отозвать согласие и отменить" : "Отменить", "ai-cancel", popScreen),
     ] : [
       heading("Дилемма пока не готова"), validationText(errors[status.value]),
@@ -1514,12 +1592,13 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
   else Router.push(screen, transition)
 }
 
-function openCreateDilemma() {
+function openCreateDilemma(chooseTopic=false) {
   const difficulty = signal<GenerationDepth>("mixed")
   const showDepth = signal(false)
   function surprise() { openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }) }
   function topic() {
-    const field = draftField("ai-custom-topic", "Например, свобода воли", "", () => {})
+    let draft=""
+    const field = draftField("ai-custom-topic", "Например, свобода воли", "", text=>draft=text)
     Router.push(page("ai-topic", UIColumn(
       heading("По теме"),
       ...categories.map(category => action(categoryTitles[category], "ai-category-" + category,
@@ -1530,7 +1609,11 @@ function openCreateDilemma() {
         const customTopic = field.read("Напиши тему.", 200)?.trim()
         if (customTopic) openGenerationRequest({ mode: "topic", customTopic, difficulty: difficulty.value })
       }, true),
-    ).style({ gap: 10 })).onOpen(field.restore), transition)
+    ).style({ gap: 10 }),{hasDraft:()=>hasDraftText(draft),beforeHome:field.leave,onBack:()=>{
+      field.leave()
+      if(hasDraftText(draft))confirmDraftExit("Выйти без темы","discard-ai-topic",()=>Router.pop(-2,transition))
+      else popScreen()
+    }}).onOpen(field.restore), transition)
   }
   function personalized() {
     const summary = personalizationSummary(personalityMemory.getAll(), personalTurn)
@@ -1543,6 +1626,7 @@ function openCreateDilemma() {
         openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }, true)),
     ).style({ gap: 12 })), transition)
   }
+  if(chooseTopic)return topic()
   Router.push(page("ai-create", UIColumn(
     intro("Создать с ИИ", "Выбери направление или позволь ИИ удивить тебя"),
     action("Удиви меня", "ai-surprise", surprise, true),
@@ -1589,7 +1673,7 @@ function storyStats(){
   return { refresh:()=>{stats.value=summary(stories.all())}, block:UIColumn(
     UIColumn(()=>{
       const x=stats.value
-      return [infoCard("Последствия",caption("Завершено историй: "+x.complete+" · Альтернативных веток: "+x.forks),
+      return [infoCard("Последствия",caption("Завершено историй: "+x.complete+" · Других вариантов: "+x.forks),
         caption("Принято решений: "+x.choices+" · Собственных: "+x.own),
         ...(x.themes?[caption("Частые темы · "+x.themes)]:[]))]
     }),action("Мои истории","mirror-stories",storyLibrary)
@@ -1598,12 +1682,12 @@ function storyStats(){
 function storyHome(){
   const rows=signal(stories.all())
   storyScreen("home",[
-    intro("Последствия","Каждое решение меняет историю. Тебе предстоит жить с последствиями собственного выбора."),
+    heading("Последствия"),UIColumn(artwork(true)),body("Ты решаешь, как поступит герой. ИИ пишет следующую главу с учётом твоего решения."),
     UIColumn(()=>{
       const s=rows.value.find(row=>!row.final)
       return s?[infoCard(storyTitle(s),caption("Глава "+Math.min(s.chapters.length||1,s.length)+" из "+s.length+" · "+storyDate(s))),
         action("Продолжить историю","story-resume",()=>readStory(s.id),true)]:
-        [caption("У каждого решения есть цена. Выбери одно из двух действий или предложи своё.")]
+        [caption("Например, ты сохранил тайну друга. А если из-за этого обвинили другого?")]
     }).style({gap:10}),
     action("Начать историю","story-new",storySetup,true),
     action("Мои истории","story-library",storyLibrary)
@@ -1639,10 +1723,10 @@ function storySetup(){
   }
   storyScreen("setup",[
     heading("Начать историю"),
-    UIColumn(()=>[action(length.value===3?"Короткая · 3 главы   ✓":"Короткая · 3 главы","story-short",()=>length.value=3),
-      action(length.value===5?"Глубокая · 5 глав   ✓":"Глубокая · 5 глав","story-long",()=>length.value=5)]),
+    UIColumn(()=>[action(length.value===3?"Короткая · 3 главы · выбрано":"Короткая · 3 главы","story-short",()=>length.value=3),
+      action(length.value===5?"Глубокая · 5 глав · выбрано":"Глубокая · 5 глав","story-long",()=>length.value=5)]),
     UIColumn(()=>[caption(notice.value+" получит тему, события, твои решения и аргументы. История сохраняется на телефоне. Не указывай личные данные."),
-      caption("Обычно "+(length.value===3?"4 запроса":"6 запросов")+" к ИИ. Оценка бюджета перед стартом не резервирует лимит.")]),
+      caption("Обычно "+(length.value===3?"4 запроса":"6 запросов")+" к ИИ. Если сегодня не хватит запросов, продолжишь позже.")]),
     action("Удиви меня","story-surprise",surprise,true),
     action("Выбрать тему","story-topics",()=>storyScreen("themes",[heading("Выбрать тему"),
       ...storyThemes.map((t,i)=>action(t,"story-theme-"+i,()=>launch(t,t)))])),
@@ -1651,14 +1735,15 @@ function storySetup(){
   ],false,{},()=>{notice.value=provider()||"Выбранный сервер"})
 }
 
+function storyLabel(s:Story){return s.root===s.id?"Первая история":"Другой вариант · с главы "+(s.fork+1)}
 function storyLibrary(){
   const rows=signal(stories.all())
   storyScreen("library",[heading("Мои истории"),
     UIColumn(()=>rows.value.length?rows.value.map(s=>{
       const forks=rows.value.filter(a=>a.root===s.id && a.id!==s.id).length
-      return action(infoCard(storyTitle(s),caption(s.category+" · "+storyDate(s)),
+      return action(infoCard(storyTitle(s),caption(storyLabel(s)+" · "+storyDate(s)),
         caption(storyStatus[s.status]+" · "+s.decisions.length+" из "+s.length+
-          (s.root!==s.id?" · Ветка с главы "+(s.fork+1):forks?" · Веток: "+forks:""))),
+          (forks?" · Других вариантов: "+forks:""))),
         "story-item-"+s.id,()=>storyDetail(s.id))
     }):[body("Здесь появятся твои истории.")]),
     action("Начать историю","story-new",storySetup,true)
@@ -1668,7 +1753,7 @@ function storyDetail(id:string){
   const row=signal(stories.get(id))
   function remove(){
     const s=row.value
-    storyScreen("delete",[intro("Удалить историю?",s.id===s.root?"Все её альтернативные ветки тоже будут удалены.":"Исходная история останется."),
+    storyScreen("delete",[intro("Удалить историю?",s.id===s.root?"Все другие варианты этой истории тоже будут удалены.":"Первый вариант останется."),
       action("Оставить","story-keep",popScreen),deleteAction("Удалить","story-confirm-delete",()=>{
         stories.remove(id)
         Router.pop(-2,transition)
@@ -1687,7 +1772,8 @@ function storyDetail(id:string){
 }
 function pastChapter(s:Story,i:number){
   const c=s.chapters[i],d=s.decisions[i]
-  storyScreen("past",[caption("Глава "+(i+1)+" из "+s.length),heading(c.title),body(c.change),body(c.narrative),
+  storyScreen("past",[caption("Глава "+(i+1)+" из "+s.length),heading(c.title),body(c.change),body(paragraphs(c.narrative)),
+    ...listen([c.title,c.change,c.narrative,c.question].join(" ")),
     body(c.question),body(c.a),body(c.b),...(d?[textBlock("Твоё решение",d.action),...(d.motive?[textBlock("Аргумент",d.motive)]:[])]:[])])
 }
 
@@ -1700,7 +1786,7 @@ function readStory(id:string,replace=false){
   let s=stories.get(id)
   if(!s)return
   if(s.final){
-    storyScreen("final",[caption("ФИНАЛ"),heading(storyTitle(s)),body(s.final.ending),
+    storyScreen("final",[caption("Финал"),heading(storyTitle(s)),body(paragraphs(s.final.ending)),
       action("Твои решения","story-analysis",()=>analysisPage(id),true),
       action("Перечитать","story-reread",()=>chronicle(s))],replace)
     return
@@ -1728,15 +1814,16 @@ function readStory(id:string,replace=false){
     .style({bgColor:surfaceColor,p:16,borderRadius:surfaceRadius,borderBottomWidth:0})
   function bodyCard(t:string){return UIColumn(body(t))}
   storyScreen("chapter",[
-    caption("ПОСЛЕДСТВИЯ   ·   Глава "+(i+1)+" из "+s.length),
-    heading(c.title),body(c.change).style({color:accentText,fontWeight:600}),body(c.narrative),
-    body(c.question).style({fontWeight:700,fontSize:19}),
+    caption("Глава "+(i+1)+" из "+s.length),
+    heading(c.title),body(c.change).style({color:accentText,fontWeight:600}),body(paragraphs(c.narrative)),
+    ...listen([c.title,c.change,c.narrative,c.question].join(' ')),
+    body(c.question).style({fontWeight:700,fontSize:sp(19)}),
     ...(s.note?[validationText(s.note)]:[]),
     UIColumn(()=>message.value?[validationText(message.value)]:[]),
     choice("a"),choice("b"),action("Предложить своё решение","story-own",()=>select("own")),
     UIColumn(()=>picked.value?[action("Продолжить с черновиком","story-edit",()=>storyChoice(id),true)]:[]),
     ...(i?[action("Прочитать предыдущую главу","story-previous",()=>pastChapter(s,i-1))]:[]),
-    action("Сохранить и выйти","story-pause",()=>{pause();if(!stories.dirty())goHome()})
+    action("Сохранить и выйти","story-pause",()=>{pause();if(!stories.dirty())goHome()}).style({mt:14,bgColor:softAccent,borderWidth:0})
   ],replace,{beforeHome:pause,onBack:()=>{pause();popScreen()}},()=>{
     s=stories.get(id)
     picked.value=!!s?.draft.pick
@@ -1763,7 +1850,7 @@ function storyChoice(id:string){
     if(pick==="own"&&!own.read("Опиши своё решение.",500))return
     if(s.draft.motive.length>700){error.value="Сократи аргумент до 700 символов.";return}
     const next=commitChoice(s,stories.get(s.root))
-    if(next===s){error.value="В точке развилки выбери другое действие.";return}
+    if(next===s){error.value="Чтобы увидеть другой исход, выбери новое действие.";return}
     locked=true
     stories.save(next)
     // The chapter below will resume from the journal, never from captured text.
@@ -1771,9 +1858,9 @@ function storyChoice(id:string){
   }
   storyScreen("choice",[heading("Твоё решение"),body(c.question),
     ...(pick==="own"?[own.content]:[body(c[pick])]),
-    textBlock("Почему ты так поступишь?","Твой аргумент может повлиять на дальнейшие события."),
+    textBlock("Почему ты так поступишь?","Объяснение можно пропустить. Оно может повлиять на следующую главу."),
     why.content,UIColumn(()=>error.value?[validationText(error.value)]:[]),
-    caption("После подтверждения решение закрепится в этой ветке. Получатель контекста и аргумента — "+s.provider+"."),
+    caption("Проверь выбор перед отправкой. Твоё решение и объяснение получит "+s.provider+"."),
     action("Узнать последствия","story-confirm",confirm,true),
     action("Изменить решение","story-change",()=>{blur();popScreen()})
   ],false,{beforeHome:blur,onBack:()=>{blur();popScreen()}},()=>{own.restore();why.restore()})
@@ -1801,7 +1888,7 @@ function storyWaiting(id:string,replace:boolean,auto:boolean){
     const next:Story={...s,status:"pending",provider:provider()}
     if(!stories.save(next)){failure.value=stories.warning();return}
     waiting.value=true
-    pulse()
+    if(!prefs.reduce)pulse()
     job=storyRequest(context(next))
     const result=await job.run()
     clearTimeout(timer)
@@ -1844,21 +1931,22 @@ function analysisPage(id:string){
   const s=stories.get(id),f=s.final
   const root=stories.get(s.root)
   storyScreen("analysis",[heading("Твои решения"),caption("Одна из возможных трактовок этой истории. Она не определяет твой характер."),
+    ...listen([f.values,f.shift,f.cost,f.thought].filter(Boolean).join(" ")),
     textBlock("Что для тебя оказалось важным",f.values),
     ...(f.shift?[textBlock("Где изменился твой принцип",f.shift)]:[]),
     textBlock("Цена твоего выбора",f.cost),textBlock("Что стоит обдумать",f.thought),
     action("Обсудить мои решения","story-discuss",()=>storyChat(id),true),
     ...(s.root===id?[action("А что, если я поступил бы иначе?","story-fork",()=>chronicle(s,true))]:
-      root?[action("Сравнить ветки","story-compare",()=>compareStories(root,s))]:[]),
+      root?[action("Сравнить варианты","story-compare",()=>compareStories(root,s))]:[]),
     action("Посмотреть решения","story-decisions",()=>chronicle(s))
   ])
 }
 function compareStories(root:Story,s:Story){
   const i=s.fork
   const shared=root.decisions.filter((d,j)=>d.motive.trim() && d.motive===s.decisions[j].motive)
-  storyScreen("compare",[intro("Развилка в главе "+(i+1),"Две вымышленные версии событий. Это не прогноз."),
-    ...shared.map(d=>textBlock("Общее основание в твоих словах",d.motive)),
-    ...[root,s].map((row,n)=>UIColumn(heading(n?"Другая ветка":"Исходная история"),
+  storyScreen("compare",[intro("Если бы ты выбрал иначе","Глава "+(i+1)+" · Два возможных продолжения истории"),
+    ...shared.map(d=>textBlock("Что осталось для тебя важным",d.motive)),
+    ...[root,s].map((row,n)=>UIColumn(heading(n?"Другой вариант":"Первый вариант"),
       body(row.decisions[i].action),textBlock("Последствия",row.chapters[i+1]?.change||row.final.ending),
       ...(row.chapters[i+1]?[textBlock("Финал",row.final.ending)]:[]),
       textBlock("Что было важно",row.final.values),textBlock("Цена выбора",row.final.cost)).style({gap:10})),
@@ -1867,7 +1955,7 @@ function compareStories(root:Story,s:Story){
 function storyChat(id:string,replace=false){
   let s=stories.get(id),job:ReturnType<typeof storyRequest>
   const busy=signal(false),message=signal(""),server=signal(provider())
-  const field=draftField("story-chat-input","Твой вопрос",s.question,question=>{
+  const field=draftField("story-chat-input","Например, что я упустил?",s.question,question=>{
     s={...s,question}
     if(!stories.save(s))message.value=stories.warning()||"Сократи черновик перед выходом."
   })
@@ -1891,9 +1979,9 @@ function storyChat(id:string,replace=false){
     }
   }
   storyScreen("chat",[heading("Обсудить мои решения"),
-    ...s.turns.flatMap(t=>[textBlock("Ты",t.question),textBlock("ИИ",t.reply)]),
+    ...s.turns.flatMap(t=>[chatBubble("Ты",t.question),chatBubble("ИИ",t.reply)]),
     UIColumn(()=>[caption("Контекст этой истории, разбор и четыре последние пары реплик получит "+(server.value||"выбранный сервер")+".")]),
-    field.content,UIColumn(()=>busy.value?[caption("Обдумываем вопрос…")]:[
+    field.content,UIColumn(()=>busy.value?[caption("ИИ обдумывает ответ…")]:[
       ...(message.value?[validationText(message.value)]:[]),
       action("Отправить","story-chat-send",send,true),action("Подключение ИИ","story-chat-connect",openConnection)
     ]).style({gap:10})],replace,{onBack:()=>{close();popScreen()},beforeHome:close},()=>{server.value=provider();field.restore()})
@@ -1902,99 +1990,203 @@ function storyChat(id:string,replace=false){
 function openOnline() {
   const paired = signal(connectionLabel())
   Router.push(page("online", UIColumn(
-    intro("Онлайн", "Сформулируй свою мысль, обсуди её с ИИ и реши, что изменить в ответе."),
-    action(UIColumn(wrappedText("Последствия").style({color:onAccent,fontSize:23,fontWeight:700}),
-      caption("Прими решение и узнай, к чему оно приведёт").style({color:onAccent})).style({gap:6}),"online-stories",storyHome,true),
-    action(infoCard("Создать с ИИ", caption("Получи новую дилемму, созданную специально для тебя")),
-      "online-create-ai", openCreateDilemma, true).style({ bgColor: softAccent, borderRadius: 12,
-        borderLeftWidth: 3, borderLeftColor: accentColor, $pressed: { bgColor: surfacePressed } }),
-    action(infoCard("Дилеммы", caption("Две позиции и твой аргумент")), "online-dilemmas", () => openOnlineQuestions("dilemma"))
-      .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
-    action(infoCard("Популярные дилеммы", caption("Мысленный эксперимент со свободным ответом")), "online-classics", () => openOnlineQuestions("classic"))
-      .style({ bgColor: softAccent, borderRadius: 12, borderBottomWidth: 0 }),
-    UIColumn(() => [action(infoCard("Подключение ИИ", caption(paired.value)), "open-connection", openConnection)]),
-    caption("ИИ подключается по твоему запросу. Можно пройти весь путь самостоятельно."),
+    heading("Обсудить с ИИ"),
+    body("Сначала напиши, что думаешь. ИИ предложит другой взгляд или задаст вопрос."),
+    UIColumn(()=>paired.value==="Нет подключения"?[caption("Чтобы получить ответ, сначала подключи ИИ."),action("Подключить ИИ","connect-now",openConnection,true)]:[]),
+    action("Создать новый вопрос","online-create-ai",()=>openCreateDilemma(),true),
+    action("Выбрать тему для разговора","online-topic",()=>openCreateDilemma(true)),
+    action("Обсудить готовую дилемму","online-dilemmas",()=>openOnlineQuestions("dilemma")),
+    action("Обсудить мысленный эксперимент","online-classics",()=>openOnlineQuestions("classic")),
+    action("Пройти историю","online-stories",storyHome),
+    UIColumn(()=>[action(infoCard("Подключение ИИ",caption(paired.value)),"open-connection",openConnection)]),
+    caption("Сначала ты увидишь, какие данные получит ИИ. Обычные вопросы доступны и без подключения."),
   ).style({ gap: 14 })).onOpen(() => { paired.value = connectionLabel() }), transition)
 }
 
-const homeInk = "#162C2D"
-const railTitles = dilemmas.slice(0, 7).map(dilemma => dilemma.title)
-const tickerItemWidth = 350
 
-function homeDestination(label: string, icon: ReturnType<typeof UIImage>, name: string, open: () => void) {
-  return UIButton(UIColumn(
-    icon.style({ width: 23, height: 23 }),
-    wrappedText(label).style({ color: accentText, fontSize: 13,
-      fontWeight: 700, textAlign: "center" })
-  ).style({ gap: 5, alignItems: "center", width: "100%" })).named(name)
-    .style({ width: 0, flexGrow: 1, minWidth: 0, minHeight: 65, px: 4, py: 9, justifyContent: "center",
-      borderRadius: 12, bgColor: softAccent,
-      $pressed: { bgColor: surfacePressed } }).onClick(open)
+function openSettings(replace=false,warning=""){
+  function apply(change:Partial<Preferences>){
+    const value={...prefs,...change}
+    try{
+      localStorage.setItem(readingKey,JSON.stringify(value))
+      prefs=readPreferences(localStorage)
+      if(JSON.stringify(prefs)!==JSON.stringify(value))throw Error()
+      setPalette()
+      openSettings(true)
+    }catch{openSettings(true,"Настройки не сохранились. Проверь свободное место.")}
+  }
+  function option(label:string,name:string,active:boolean,tap:()=>void){
+    return action((active?"Выбрано · ":"")+label,name,tap).style({bgColor:active?softAccent:surfaceColor,borderColor:active?accentText:lineColor})
+  }
+  const screen=page("settings",UIColumn(
+    heading("Настройки"),
+    ...(warning?[validationText(warning)]:[]),
+    infoCard("Размер текста",body("Так будет выглядеть твой ответ.").named("font-preview")),
+    ...([1,1.35,2] as const).map((size,i)=>option(["Обычный","Крупный","Очень крупный"][i],"size-"+i,prefs.size===size,()=>apply({size}))),
+    section("Оформление"),
+    option("Светлая тема","day",prefs.mode==="day",()=>apply({mode:"day"})),
+    option("Тёмная тема","night",prefs.mode==="night",()=>apply({mode:"night"})),
+    ...(platformReading?[option("Как на устройстве","system",prefs.mode==="system",()=>apply({mode:"system"}))]:[]),
+    option("Уменьшить движение","motion",prefs.reduce,()=>apply({reduce:!prefs.reduce})),
+    section("Искусственный интеллект"),
+    action(infoCard("Подключение ИИ",caption(connectionLabel())),"settings-ai",openConnection),
+    section("Конфиденциальность"),
+    action("Мои данные и согласие","privacy",openPrivacy),
+    section("О приложении"),
+    action("Как пользоваться PARADOX","help",()=>Router.push(page("help",UIColumn(
+      heading("Как это работает"),
+      textBlock("Выбери вопрос","Займи позицию и прочитай возражение. Запиши свою мысль. Здесь нет правильных ответов."),
+      textBlock("Пройди историю","Выбирай действия героя. Следующая глава покажет, что изменилось. Для новых глав нужен ИИ."),
+      textBlock("Вернись к записям","Во вкладке «История» ты найдёшь ответы и пройденные сюжеты. «Обо мне» показывает, как менялись твои решения.")
+    ).style({gap:18})),transition)),
+    caption("PARADOX · Версия 1.6.1")
+  ).style({gap:12}))
+  if(replace)Router.replace(screen,transition)
+  else Router.push(screen,transition)
+}
+function openPrivacy(){
+  Router.push(page("privacy",UIColumn(
+    heading("Мои данные"),
+    textBlock("Вопросы специально для тебя","Каждый раз перед подбором ты решаешь, передавать ли краткую сводку. Можно отказаться. Полные прошлые ответы остаются на телефоне."),
+    textBlock("Когда работает ИИ","Выбранный сервис получает тему, текущее обсуждение или события истории и твои решения. Не вводи чужие личные данные."),
+    action("Управлять доступом к ИИ","access",openConnection),
+    textBlock("Записи на телефоне","Открой запись и выбери удаление. Перед этим приложение попросит подтверждение."),
+    action("Ответы на вопросы","local-answers",openHistory),
+    action("Ответы своими словами","local-experiments",openClassicAnswers),
+    action("Мои истории","local-stories",storyLibrary),
+    action("Сохранённые вопросы","local-saved",openGeneratedLibrary)
+  ).style({gap:16})),transition)
 }
 
-const tickerTrack = UIRow(...[...railTitles, ...railTitles].map((title, index) =>
-  UIRow(
-    UIColumn().style({ width: 5, height: 5, borderRadius: 3, bgColor: "#77D6B8", flexShrink: 0 }),
-    UIText(title).style({ color: "#DEF5EF", fontSize: 18, fontWeight: 600, lineClamp: 1 })
-      .named("home-ticker-question-" + index)
-  ).style({ width: tickerItemWidth, flexShrink: 0, pl: 12, gap: 13, alignItems: "center" })
-)).style({ width: tickerItemWidth * railTitles.length * 2, flexShrink: 0 }).named("home-ticker-track")
-
-function homeDecoration(icon: ReturnType<typeof UIImage>, left: `${number}%`, top: `${number}%`, size: number, tilt: number) {
-  return icon.style({ position: "absolute", left, top, width: size, height: size,
-    opacity: 0.20, transform: "rotate(" + tilt + "deg)" })
+function openJournal(replace=false){
+  const revision=signal(0),query=signal(""),filter=signal(0),notice=signal("")
+  const search=UIInput().named("journal-search").style({placeholder:"Найти запись",placeholderColor:mutedColor,color:primaryText,
+    fontSize:sp(18),minHeight:54,px:14,py:12,bgColor:surfaceColor,borderRadius:14,borderWidth:1,borderColor:lineColor,keyboardShrink:true})
+  const clean=(v:string)=>v.trim().toLowerCase().replace(/ё/g,"е")
+  search.onChange(v=>query.value=clean(v))
+  function rows(){
+    void revision.value
+    const changed=(msg:string)=>{notice.value=msg}
+    const items:{group:number;id:string;title:string;at:string;kind:string;detail:string;tap:()=>void}[]=[]
+    for(const entry of personalityMemory.getAll()){
+      const d=resolveDilemma(entry.dilemmaId,entry.generatedDilemma)
+      if(d)items.push({group:1,id:"question-"+entry.id,title:d.title,at:entry.completedAt,kind:"Ответ · "+positionLabel(entry.finalPosition),
+        detail:entry.reasoning,tap:()=>openPassageRecord(entry.id,changed)})
+    }
+    for(const entry of classicMemory.getAll()){
+      const c=classicExperiments.find(c=>c.id===entry.experimentId)
+      if(c)items.push({group:1,id:"classic-"+entry.id,title:c.title,at:entry.completedAt,kind:"Свободный ответ",
+        detail:entry.answer,tap:()=>openClassicRecord(entry.id,changed)})
+    }
+    for(const s of stories.all())items.push({group:2,id:"story-"+s.id,title:storyTitle(s),at:s.updated,kind:storyLabel(s),
+      detail:s.final?"История завершена":"Продолжить · "+s.decisions.length+" из "+s.length,tap:()=>storyDetail(s.id)})
+    for(const d of generatedLibrary.getAll())items.push({group:3,id:"saved-"+d.id,title:d.title,at:d.createdAt,
+      kind:"Сохранённый вопрос",detail:d.question,tap:()=>openGeneratedLibrary(d)})
+    const selected=items.filter(x=>(!filter.value||x.group===filter.value)&&clean(x.title+" "+x.detail+" "+x.kind).includes(query.value))
+      .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
+    return selected.length?selected.map(x=>action(UIColumn(caption(displayDate(x.at)+" · "+x.kind).style({color:warm,fontWeight:600}),
+      section(x.title),caption(reasoningPreview(x.detail))).style({gap:6}),"journal-"+x.id,x.tap)):
+      [caption(query.value?"Ничего не нашлось. Попробуй другое слово.":"Здесь появятся твои записи."),
+      ...(query.value?[action("Очистить поиск","journal-clear",()=>{search.value="";query.value="";search.blur()})]:
+        [action(filter.value===2?"Пройти историю":"Выбрать вопрос","journal-begin",filter.value===2?storyHome:openOffline,true)])]
+  }
+  const screen=page("journal",UIColumn(heading("История"),search,
+    UIRow(...["Все","Вопросы","Истории","Сохранённое"].map((label,i)=>{
+      const active=()=>filter.value===i
+      return action(UIColumn(wrappedText(label).style({fontSize:sp(18),fontWeight:600,
+        color:()=>active()?onAccent:primaryText})),"filter-"+i,()=>filter.value=i)
+        .style({px:11,py:9,alignSelf:"center",minHeight:48,maxWidth:"100%",
+          bgColor:()=>active()?accentColor:surfaceColor,borderWidth:()=>active()?3:1,
+          borderColor:()=>active()?primaryText:lineColor,$pressed:{opacity:0.72}})
+    })).style({flexWrap:"wrap",gap:8}),
+    UIColumn(()=>notice.value?[caption(notice.value)]:[]),
+    UIColumn(rows).style({gap:12}),action("Как менялось моё мнение","journal-changes",openAnswerChanges)
+  ).style({gap:12}),{tab:1}).onOpen(()=>revision.value++)
+  if(replace)Router.replace(screen,transition)
+  else Router.push(screen,transition)
 }
 
-let tickerAnimation: ReturnType<typeof tickerTrack.animateTo> | undefined
+const tabIcons=()=>[
+  UIImage(assetIcon("lucide:house",{color:"#174F42"})),
+  UIImage(assetIcon("lucide:history",{color:"#174F42"})),
+  UIImage(assetIcon("lucide:user-round",{color:"#174F42"}))
+]
+function tabs(active:number){
+  function switchTab(index:number){
+    if(index===active)return
+    if(!index)return goHome()
+    if(index===1)openJournal(active!==0)
+    else openMirror(active!==0)
+  }
+  return UIRow(...tabIcons().map((icon,i)=>{
+    const selected=i===active
+    return UIButton(UIColumn(
+      icon.style({width:24,height:24,tintColor:selected?onAccent:accentText}),
+      wrappedText(["Главная","История","Обо мне"][i]).style({textAlign:"center",fontWeight:selected?700:500,
+        fontSize:Math.min(19,sp(16)),color:selected?onAccent:primaryText})
+    ).style({alignItems:"center",gap:4,width:"100%"}))
+      .named([active?"back-home":"home-tab","journal-tab","open-mirror"][i])
+      .style({width:0,minWidth:0,flexGrow:1,minHeight:62,py:7,borderRadius:17,
+        bgColor:selected?accentColor:surfaceColor,$pressed:{opacity:0.72}})
+      .onClick(()=>switchTab(i))
+  })).style({gap:4,px:8,py:7,bgColor:surfaceColor,alignItems:"stretch",flexShrink:0}).named("main-tabs")
+}
 
-Router.init(UIScreen(
-  UIScrollable(UIColumn(
-    homeDecoration(UIImage(assetIcon("lucide:book-open", { color: "#77D6B8" })), "12%", "17%", 32, -15),
-    homeDecoration(UIImage(assetIcon("lucide:brain", { color: "#77D6B8" })), "80%", "14%", 31, 12),
-    homeDecoration(UIImage(assetIcon("lucide:lightbulb", { color: "#77D6B8" })), "69%", "24%", 21, -16),
-    homeDecoration(UIImage(assetIcon("lucide:brain", { color: "#77D6B8" })), "16%", "80%", 25, -12),
-    homeDecoration(UIImage(assetIcon("lucide:book-open", { color: "#77D6B8" })), "77%", "77%", 30, 17),
-    homeDecoration(UIImage(assetIcon("lucide:lightbulb", { color: "#77D6B8" })), "88%", "86%", 18, 13),
-    homeDecoration(UIImage(assetIcon("lucide:hourglass", { color: "#77D6B8" })), "32%", "7%", 18, 14),
-    homeDecoration(UIImage(assetIcon("lucide:compass", { color: "#77D6B8" })), "52%", "12%", 25, -12),
-    homeDecoration(UIImage(assetIcon("lucide:scale", { color: "#77D6B8" })), "69%", "7%", 20, 7),
-    homeDecoration(UIImage(assetIcon("lucide:puzzle", { color: "#77D6B8" })), "88%", "22%", 18, 17),
-    homeDecoration(UIImage(assetIcon("lucide:pen-tool", { color: "#77D6B8" })), "7%", "24%", 17, -20),
-    homeDecoration(UIImage(assetIcon("lucide:feather", { color: "#77D6B8" })), "33%", "88%", 22, -18),
-    homeDecoration(UIImage(assetIcon("lucide:messages-square", { color: "#77D6B8" })), "52%", "78%", 24, 12),
-    homeDecoration(UIImage(assetIcon("lucide:telescope", { color: "#77D6B8" })), "66%", "89%", 20, 10),
+function menuRow(icon:ReturnType<typeof UIImage>,title:string,detail:string,name:string,tap:()=>void){
+  return action(UIColumn(UIRow(
+    UIColumn(icon.style({width:24,height:24,tintColor:accentText})).style({bgColor:softAccent,borderRadius:16,
+      width:44,height:44,alignItems:"center",justifyContent:"center",flexShrink:0}),
+    infoCard(title,caption(detail)).style({width:0,flexGrow:1,flexShrink:1,flexBase:0,minWidth:0,gap:3}),
+    UIText("›").style({fontSize:28,color:accentText,flexShrink:0})
+  ).style({gap:11,width:"100%",flexShrink:1,alignItems:"center"})).style({width:"100%",minWidth:0,flexShrink:1}),name,tap).style({px:4,py:11,borderWidth:0,bgColor:pageColor})
+}
+function artwork(book=false){
+  return UIImage(book?asset("./assets/story.svg"):asset("./assets/fork.svg"))
+    .style({width:"100%",aspectRatio:book?2.45:3.05,objectFit:"cover",borderRadius:16})
+}
+function nextFeatured(previous=""){
+  const recent=new Set(newestPassages(personalityMemory.getAll()).slice(0,6).map(p=>p.dilemmaId))
+  const options=dilemmas.filter(d=>d.id!==previous&&!recent.has(d.id))
+  return options[Math.floor(Math.random()*options.length)]||pickDifferentDilemma(Math.random(),previous)
+}
+const featured=signal(nextFeatured())
+const homeRevision=signal(0)
+function homeContent(){
+  void homeRevision.value
+  const story=stories.all().find(row=>!row.final)
+  const compact=device.height>0&&device.height<600
+  return [
+    UIRow(wrappedText("PARADOX").style({fontSize:21,fontWeight:700,color:accentText,letterSpacing:2,alignSelf:"center"}),
+      UIButton(UIRow(UIImage(assetIcon("lucide:settings")).style({width:20,height:20,tintColor:accentText}),
+        UIText("Настройки").style({fontSize:Math.min(19,sp(16)),fontWeight:600,color:accentText})).style({gap:6,alignItems:"center"}))
+        .style({minHeight:48,px:5,borderRadius:14,$pressed:{bgColor:softAccent}}).named("settings").onClick(()=>openSettings())
+    ).style({justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}),
     UIColumn(
-      heading("PARADOX").style({ color: "#DDF9EF", fontSize: 40, lineHeight: 46, letterSpacing: 1 }),
-      heading("Проверь, почему ты так думаешь").style({ color: "#FFFFFF", fontSize: 27, lineHeight: 33 }),
-      caption("Выбери дилемму. Обоснуй свою позицию и проверь её в споре с ИИ или самостоятельно.").style({ color: "#AFCDC6" })
-    ).style({ width: "100%", maxWidth: 620, px: 24, gap: 10, alignSelf: "center" }),
-    UIColumn(tickerTrack).style({ width: "100%", overflow: "hidden", borderTopWidth: 1, borderBottomWidth: 1,
-      borderTopColor: "#3D615A", borderBottomColor: "#3D615A", py: 14 }).named("home-ticker"),
-  ).style({ width: "100%", flexGrow: 1, justifyContent: "center", gap: 26, pt: 20, pb: 22 }))
-    .style({ flexGrow: 1, flexShrink: 1, minHeight: 0, bgColor: homeInk }).named("page-scroll"),
-  UIColumn(UIRow(
-    homeDestination("Офлайн", UIImage(assetIcon("lucide:book-open", { color: "#18584C" })), "open-offline", openOffline),
-    homeDestination("Онлайн", UIImage(assetIcon("lucide:messages-square", { color: "#18584C" })), "open-online", openOnline),
-    homeDestination("Моя статистика", UIImage(assetIcon("lucide:chart-no-axes-column", { color: "#18584C" })), "open-mirror", openMirror),
-  ).style({ gap: 7, width: "100%", maxWidth: 620, alignSelf: "center" }))
-    .style({ flexShrink: 0, px: 13, py: 8, bgColor: surfaceColor, borderTopWidth: 1, borderTopColor: lineColor })
-).style({ bgColor: pageColor, pt: "safe-top", pb: "safe-bottom", pl: "safe-left", pr: "safe-right" }).named("home")
-  .onOpen(startTicker)
-  .onClose(stopTicker))
-
-function startTicker() {
-  stopTicker()
-  tickerTrack.style.transform = "translateX(0px)"
-  tickerAnimation = tickerTrack.animateTo({
-    transform: "translateX(-" + tickerItemWidth * railTitles.length + "px)",
-    duration: 60_000, easing: "linear", loop: true,
-  })
+      ...(!compact?[artwork()]:[]),
+      UIColumn(()=> {
+        const d=featured.value
+        return [caption("Вопрос для тебя  ·  "+categoryTitles[d.category]).style({color:warm,fontWeight:700}),
+          heading(d.title).style({fontSize:Math.min(sp(compact?25:29),Math.floor(device.width/8)),lineHeight:Math.min(sp(compact?31:35),Math.floor(device.width/6))}).named("featured-title"),
+          action("Начать размышление","featured-start",()=>startDilemma(d,{kind:"featured"}),true),
+          action("Другой вопрос","featured-change",()=>featured.value=nextFeatured(d.id)).style({minHeight:48,borderWidth:0,bgColor:softAccent,py:9})]
+      }).style({gap:compact?7:11,px:14,pb:14,pt:compact?12:14})
+    ).style({bgColor:surfaceColor,borderRadius:20}),
+    ...(story?[action(infoCard("Продолжить историю",caption(storyTitle(story)+" · "+story.decisions.length+" из "+story.length)), "home-resume",()=>readStory(story.id)).style({bgColor:softAccent})]:[]),
+    UIColumn(
+      menuRow(UIImage(assetIcon("lucide:book-open")),"Выбрать вопрос","Найди интересную тему","open-offline",openOffline),
+      menuRow(UIImage(assetIcon("lucide:signpost")),"Пройти историю","Твои решения меняют события","home-stories",storyHome),
+      menuRow(UIImage(assetIcon("lucide:messages-square")),"Обсудить с ИИ","Создай вопрос или выбери готовый","open-online",openOnline)
+    ).style({gap:3})
+  ]
 }
-
-function stopTicker() {
-  tickerAnimation?.cancel()
-  tickerAnimation = undefined
-}
+const homeRoot=UIScreen(UIColumn(()=>{
+  void homeRevision.value
+  return [UIScrollable(UIColumn(homeContent).style({width:"100%",maxWidth:620,alignSelf:"center",gap:10}))
+    .style({flexGrow:1,flexShrink:1,minHeight:0,px:gutter,pt:6,pb:22}).named("page-scroll"),tabs(0)]
+}).style({flexGrow:1,flexShrink:1,minHeight:0})).style({bgColor:pageColor,pt:"safe-top",pb:"safe-bottom",pl:"safe-left",pr:"safe-right"})
+  .named("home").onOpen(()=>{homeRoot.style.bgColor=pageColor;homeRevision.value++})
+Router.init(homeRoot)
+Router.addEventListener("change",stopReading)
 
 function openInvitation(value: string) {
   const invitation = parseInvitation(value)

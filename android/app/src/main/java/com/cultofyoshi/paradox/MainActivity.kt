@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         LeCodesRuntime.setForeground(false)
+        viewModel.reading.stop()
         viewModel.engine.pause()
     }
 

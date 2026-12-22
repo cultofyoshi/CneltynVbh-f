@@ -20,11 +20,12 @@ const longTitleSample = (longTitleIndex + 0.5) / nextCandidates.length
 
 for (const profile of profiles) {
   const session = await createSession(
-    "let homeRandomSamples = [0, " + longTitleSample + "]; Math.random = () => homeRandomSamples.shift() ?? 0;\n" + bundle,
+    "let homeRandomSamples = [0, 0, " + longTitleSample + "]; Math.random = () => homeRandomSamples.shift() ?? 0;\n" + bundle,
     profile,
   )
   try {
     assert.ok(session.find("open-offline"), "Home should expose the offline mode")
+    await session.scroll(170)
     await session.tap("open-offline")
     assert.equal(session.screenName(), "offline")
     const firstPreview = session.find("random-dilemma-title").text
@@ -52,10 +53,18 @@ for (const profile of profiles) {
     await session.tap("passage-back")
     assert.equal(session.screenName(), "home")
 
-    assert.ok(session.find("home-ticker"), "Home should expose a passive ticker")
-    assert.equal(session.find("home-ticker-question-0").text, dilemmas[0].title)
-    await session.tap("home-ticker-question-0")
+    assert.equal(session.find("home-ticker"),null)
+    await session.scroll(-1500)
+    const current = session.find("featured-title").text
+    await session.scroll(110)
+    await session.tap("featured-change")
+    const next = session.find("featured-title").text
+    assert.notEqual(current,next)
+    await session.tap("featured-start")
+    assert.equal(session.find("dilemma-title").text,next)
+    await session.tap("passage-back")
     assert.equal(session.screenName(), "home")
+    assert.equal(session.find("featured-title").text,next)
 
     console.log(`${profile.name}: офлайн-режим открывает случайные дилеммы; повторный запуск случайного выбора дал другой вопрос`)
   } finally {

@@ -1,3 +1,8 @@
+import {readPreferences} from "./ui/theme.ts"
+function appearance(){
+  const {size,mode}=readPreferences(localStorage)
+  return [mode,size] as const
+}
 import {cloudActive,cloudPair,selectProvider} from "./cloud.ts"
 let service: Service | undefined
 export const usbReviewAvailable = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl
@@ -48,7 +53,7 @@ export async function showMobileCode(inactive: () => boolean) {
     if (typeof code !== "string" || !/^[0-9]{8}$/.test(code)) return retry
     if (inactive()) return ""
     const dialog = Service("paradox.connectionPage")
-    try { await dialog.call("code",code) }
+    try { await dialog.call("code",code,...appearance()) }
     finally { dialog.close() }
     return ""
   } catch { return "Проверь интернет. Если адрес сервера изменился, подтверди доступ заново." }
@@ -66,7 +71,7 @@ export async function makeInvitation(inactive: () => boolean) {
     if (!/^[a-f0-9]{64}$/.test(id)) return "Не удалось создать приглашение."
     if (inactive()) return ""
     const dialog = Service("paradox.connectionPage")
-    try { await dialog.call("invite",origin + "/join#" + id) }
+    try { await dialog.call("invite",origin + "/join#" + id,...appearance()) }
     finally { dialog.close() }
     return ""
   } catch { return "Проверь сеть и доступность компьютера." }
@@ -153,7 +158,7 @@ export async function openPairingPage() {
   const page = Service("paradox.connectionPage")
   try {
     const saved = localStorage.getItem(key) ?? ""
-    await page.call("open", parsePairing(saved) ? saved.trim() : "")
+    await page.call("open", parsePairing(saved) ? saved.trim() : "",...appearance())
   } finally { page.close() }
 }
 
