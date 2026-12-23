@@ -1,3 +1,4 @@
+import {gzipSync} from 'node:zlib'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
@@ -16,11 +17,12 @@ function fixture(){
     return {first:()=>s.get(...args),run:()=>s.run(...args)}}}}}
   const env={DB,DAY_BUDGET:'6500',GENERATION:'gemma',REPAIR:'gemma',DIALOGUE:'gemma',
     AI:{run:async()=>({response:'А кому эта правда поможет?'})}}
-  async function send(path,token,content={},id=randomUUID()){
-    const body=JSON.stringify(content)
+  async function send(path,token,content={},id=randomUUID(),ctx){
+    const packed=Buffer.isBuffer(content)
+    const body=packed?content:JSON.stringify(content)
     return api.fetch(new Request('https://unit.test'+path,{method:path.endsWith('status')?'GET':'POST',
-      headers:{'X-Paradox-Version':'3','Content-Length':String(Buffer.byteLength(body)),'X-Request-Id':id,
-        Authorization:(path.endsWith('activate')?'Invite ':'Bearer ')+token},...(path.endsWith('status')?{}:{body})}),env)
+      headers:{...(packed?{'X-Paradox-Body':'gzip'}:{}),'X-Paradox-Version':'3','Content-Length':String(Buffer.byteLength(body)),'X-Request-Id':id,
+        Authorization:(path.endsWith('activate')?'Invite ':'Bearer ')+token},...(path.endsWith('status')?{}:{body})}),env,ctx)
   }
   async function invite(expiry=600){
     const code=randomUUID().replaceAll('-','')
@@ -105,4 +107,34 @@ test('stories use authenticated separate limits, reject replay and commands, pre
   assert.ok(!JSON.stringify(sql.prepare('select * from jobs').all()).includes('Письмо'))
   env.DAY_BUDGET='1'
   assert.equal((await send(path,token,c)).status,429)
+})
+
+test('completed story chat returns bounded UTF-8 JSON, keeps context and rejects duplicate jobs',async()=>{
+  const {send,join,env,sql}=fixture(), token=await join(), id=randomUUID()
+  const path='/v2/stories'
+  const event={kind:'a',action:'Помочь другу.',motive:'Доверие',question:'Помочь?',change:'Друг позвонил.',fact:'Звонок',cast:'Друг',obligations:'Обещание',conflict:'Выбор'}
+  const final={ending:'Ты помог другу и вместе с ним завершил работу. '.repeat(3).trim(),values:'Доверие.',shift:'',cost:'Потеря времени.',thought:'Что важнее?'}
+  const c={topic:'Дружба',length:3,events:[event,event,event],scene:'Мастерская.',discussion:{final,turns:[{question:'Что изменилось?',reply:'Друг начал доверять тебе.'}],question:'Приведи пример.'}}
+  const reply='Например, теперь друг оставил тебе ключи от мастерской.'
+  env.AI.run=async(_,params)=>{
+    const data=JSON.parse(params.messages.at(-1).content)
+    assert.equal(data.lastQuestion,c.discussion.question)
+    assert.deepEqual(data.discussion.turns,c.discussion.turns)
+    return {response:{reply}}
+  }
+  const tasks=[]
+  const res=await send(path,token,c,id,{waitUntil:p=>tasks.push(p)})
+  assert.equal(res.status,200)
+  assert.equal(tasks.length,1)
+  await Promise.all(tasks)
+  assert.match(res.headers.get('cache-control'),/no-transform/)
+  const raw=await res.text()
+  assert.equal(+res.headers.get('content-length'),Buffer.byteLength(raw))
+  assert.deepEqual(JSON.parse(raw),{reply})
+  assert.equal((await send(path,token,c,id)).status,409)
+  assert.deepEqual(await (await send(path,token,gzipSync(JSON.stringify(c)))).json(),{reply})
+  assert.equal((await send(path,token,gzipSync(' '.repeat(65537)))).status,413)
+  assert.equal((await send(path,token,Buffer.from('bad'))).status,400)
+  assert.equal(sql.prepare('select count(*) as n from jobs').get().n,2)
+  assert.ok(!JSON.stringify(sql.prepare('select * from jobs').all()).includes('мастерской'))
 })

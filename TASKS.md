@@ -1,3 +1,17 @@
+## 1.6.2 · Обсуждение завершённых историй · Android 29
+
+Ветка fix/cloud-story-discussion от 0c6ef9d. Cloudflare обновлён, APK локальный. На 1.6.1 Samsung показывал «Нет связи с ИИ», хотя D1 уже отмечала завершение. В отдельной пробе OkHttp запрос размером 6000 байт зависал при ожидании заголовков. Причина на уровне сети точно не установлена. Смена HTTP-протокола и изменение формата ответа по отдельности не помогли. В промежуточной сборке с одним сжатием тайм-аут повторился. Добавлено отдельное соединение на ход.
+
+### Проверено
+
+- node --test tests/*.test.mjs cloud/tests/cloud.test.mjs — 87 из 87. Обычный и сжатый контекст, предыдущие реплики, повтор ID, повреждённый архив и лимит распаковки. node .lecodes/tools/node_modules/typescript/bin/tsc -p tsconfig.json, lecodes compile и gradlew assembleDebug успешны.
+- story-flow, cloud-flow, ai-generation-flow, draft-exit, home-random-selection, online-review, principle-boundary, stage7-restart прошли. lecodes test navigation counterarguments reflection history classics прошёл на 320×480, 360×800, 390×844 и 412×915. Эти сценарии проверяют JS, сетевое изменение Android проверено отдельно.
+- wrangler deploy --dry-run, deploy и deployments list. Версия 0a4b4060-fbde-4afb-9b9f-ea97e1919bdf получает 100% трафика. Отдельная проба на Samsung с синтетической историей дала четыре HTTP 200 подряд за 4,9–6,0 с каждый.
+- Samsung SM-G780G Android 13, Wi-Fi. Установка adb install -r поверх 1.6.1 и обновление тестовой 1.6.2 без очистки. Прежняя история «Бюро непереводимых смыслов», альтернативная ветка с главы 3 и черновик доступны. В финальном APK три последовательных живых ответа об одном персонаже (2656, 2866, 3061 байт запроса после сжатия). Между вторым и третьим выполнены am force-stop, запуск и открытие переписки из истории. Контекст сохранён.
+- Подпись проверена apksigner. SHA-256 dist/paradox-1.6.2-29-debug.apk совпал с установленным base.apk — 3e8094d64050753ab612e4a34b52d954014246481bebf7abcbab31c6daf23574.
+
+Открыто — мобильная сеть, другие аппараты и предельно длинная история с пятью главами на устройстве. GitHub и релиз ожидают согласования.
+
 ## 1.6.1 · Human Design · Android 28
 
 База b673017 (main, android/apk, android-v1.6.0-debug). Ветка feature/human-design-1.6.1. Публикация на GitHub согласована. [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.1-debug) сохраняет предыдущую 1.6.0. Коммит приложения 72fbcc8.

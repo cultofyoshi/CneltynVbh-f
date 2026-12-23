@@ -9,6 +9,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 import java.util.concurrent.TimeUnit
 
 /** Only the authenticated PARADOX route, no redirects and no ambient credentials. */
@@ -25,6 +27,9 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
     val cloud = CloudAccess(context)
     val cloudClient = client.newBuilder().retryOnConnectionFailure(false)
         .readTimeout(55,TimeUnit.SECONDS).callTimeout(58,TimeUnit.SECONDS).build()
+    // Use a fresh mobile connection for each story turn, independent of status polls.
+    val storyClient = cloudClient.newBuilder()
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
     val pending = java.util.concurrent.ConcurrentHashMap<String,Call>()
     val address = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/argument-review(/status|/[a-f0-9-]{36}(/cancel)?)?")
     val generation = Regex("https://[a-z0-9][a-z0-9-]{0,62}\\.trycloudflare\\.com/v2/(dilemma-generation|stories)(/[a-f0-9-]{36}(/cancel)?)?")
@@ -63,8 +68,21 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
                         req.header("X-Request-Id",requestId)
                     }
                     if (path.endsWith("/cancel")) pending.remove(path.split("/")[3])?.cancel()
-                    if (!get) req.post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    val task = cloudClient.newCall(req.build())
+                    if (!get) {
+                        val bytes = payload.toByteArray(Charsets.UTF_8)
+                        if (path == "/v2/stories" && bytes.size > 1024) {
+                            // Keep the entire scene and dialogue while reducing mobile upload size.
+                            require(bytes.size <= 65536)
+                            val buffer = ByteArrayOutputStream()
+                            GZIPOutputStream(buffer).use { it.write(bytes) }
+                            if (BuildConfig.DEBUG) android.util.Log.d("StoryTransport", "Gzip bytes=" + buffer.size())
+                            req.header("X-Paradox-Body", "gzip")
+                            req.post(buffer.toByteArray().toRequestBody("application/octet-stream".toMediaType()))
+                        } else {
+                            req.post(bytes.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                        }
+                    }
+                    val task = (if (path == "/v2/stories") storyClient else cloudClient).newCall(req.build())
                     if (requestId.isNotEmpty()) pending[requestId]=task
                     task.enqueue(object : Callback {
                         override fun onFailure(c: Call, e: IOException) {

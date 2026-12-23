@@ -1,5 +1,7 @@
 # PARADOX
 
+**Тестовая версия 1.6.2 (29)** улучшает доставку ответов при обсуждении завершённых историй. Сервер обновлён. Для сжатия запросов нужен новый APK. Установка поверх 1.6.1 и продолжение разговора после перезапуска проверены на Samsung SM-G780G. Ниже ссылка на предыдущий опубликованный релиз.
+
 ## Human Design · Android 1.6.1 (28) · тестовая сборка
 
 **[Скачать PARADOX 1.6.1 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.1-debug/paradox-1.6.1-28-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.1-debug) · Android 6.0+

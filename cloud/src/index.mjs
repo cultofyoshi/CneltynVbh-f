@@ -7,7 +7,24 @@ import {validateDialogue} from '../../server/dialogue.mjs'
 const review='/v2/argument-review'
 const generation='/v2/dilemma-generation'
 const day=86400
-async function handle(req,env){
+// Limit decoded bytes as well as the compressed envelope. No story text is persisted.
+async function readStory(req){
+  const reader=req.body.pipeThrough(new DecompressionStream('gzip')).getReader()
+  const buffer=new Uint8Array(65536)
+  let length=0
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done) break
+    if(length+value.length>buffer.length){
+      await reader.cancel()
+      return null
+    }
+    buffer.set(value,length)
+    length+=value.length
+  }
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,length)))
+}
+async function handle(req,env,ctx){
   const db=env.DB, path=new URL(req.url).pathname
   const now=Math.floor(Date.now()/1000), start=now-now%day
   const budget=Math.min(7500,Number(env.DAY_BUDGET)||0)
@@ -48,7 +65,9 @@ async function handle(req,env){
   if(!size || size>(gen?16384:65536)) return reply(413)
   let data
   try {
-    const raw=await req.json()
+    const packed=story && req.headers.get('X-Paradox-Body')==='gzip'
+    const raw=packed?await readStory(req):await req.json()
+    if(packed && raw===null) return reply(413)
     data=story?(validContext(raw)?raw:null):gen?parseGenerationInput(raw):validateDialogue(raw).input
   } catch { return reply(400) }
   if(!data || (data.mode==='personalized' && !data.personalization.strategy)) return reply(400)
@@ -96,9 +115,21 @@ async function handle(req,env){
     AND EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked=0) RETURNING request`)
     .bind(status===200?'done':'error',estimate,id,key,id).first()
   if(!done) return reply(409)
-  await db.prepare('DELETE FROM jobs WHERE started<?').bind(start-2*day).run()
-  return reply(status,result ? {...result,...(owner.probe?{estimate}: {})} : {})
+  // Retention housekeeping must not delay or replace an already validated reply.
+  const cleanup = async () => db.prepare('DELETE FROM jobs WHERE started<?').bind(start-2*day).run()
+  if(ctx) ctx.waitUntil(cleanup())
+  else await cleanup()
+  const body=result ? {...result,...(owner.probe?{estimate}: {})} : {}
+  if(story && data.discussion && status===200){
+    // Give the native HTTP/1.1 reader an exact UTF-8 body boundary.
+    const bytes=new TextEncoder().encode(JSON.stringify(body))
+    return new Response(bytes,{headers:{
+      'Content-Type':'application/json; charset=utf-8','Content-Length':String(bytes.length),
+      'Cache-Control':'no-store, no-transform','X-Content-Type-Options':'nosniff'
+    }})
+  }
+  return reply(status,body)
 }
-export default {async fetch(req,env){
-  try{return await handle(req,env)}catch{return reply(503)}
+export default {async fetch(req,env,ctx){
+  try{return await handle(req,env,ctx)}catch{return reply(503)}
 }}
