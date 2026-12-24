@@ -9,25 +9,34 @@ import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 
 internal class BackupFiles {
+    private var busy=false
     private var pending: ((android.net.Uri?) -> Unit)? = null
     fun picked(uri: android.net.Uri?) { val done=pending; pending=null; done?.invoke(uri) }
 
     @Suppress("DEPRECATION")
     fun open(activity:Activity, mode:String, text:String, finish:(String)->Unit) {
-        if(pending!=null || mode !in listOf("save","load","export"))return finish("busy")
+        if(busy || mode !in listOf("save","load","export"))return finish("busy")
         val writing=mode!="load"
         val plain=mode=="export"
         val resolver=activity.contentResolver
+        if(!plain && android.os.Build.VERSION.SDK_INT<26)return finish("legacy")
+        busy=true
+        fun complete(value:String) { busy=false; finish(value) }
         fun choose(pass:CharArray) {
             pending={ uri ->
-                if(uri==null) { pass.fill(' '); finish("cancel") }
+                if(uri==null || uri.scheme!="content") {
+                    pass.fill(' ')
+                    complete(if(uri==null)"cancel" else "error")
+                }
                 else Thread {
                     val result=try {
                         if(writing) {
                             val raw=text.toByteArray()
-                            require(raw.size<=BackupCipher.limit)
-                            val bytes=if(plain)raw else BackupCipher.transform(raw,pass,true)
-                            requireNotNull(resolver.openOutputStream(uri,"wt")).use { it.write(bytes) }
+                            try {
+                                require(raw.size<=BackupCipher.limit)
+                                val bytes=if(plain)raw else BackupCipher.transform(raw,pass,true)
+                                requireNotNull(resolver.openOutputStream(uri,"wt")).use { it.write(bytes) }
+                            } finally { raw.fill(0) }
                             "ok"
                         } else {
                             val out=ByteArrayOutputStream()
@@ -36,14 +45,15 @@ internal class BackupFiles {
                                 while(true) {
                                     val n=input.read(buf)
                                     if(n<0)break
-                                    require(out.size()+n<=BackupCipher.limit+52)
+                                    require(n>0 && out.size()+n<=BackupCipher.limit+BackupCipher.overhead)
                                     out.write(buf,0,n)
                                 }
                             }
-                            String(BackupCipher.transform(out.toByteArray(),pass,false),Charsets.UTF_8)
+                            val raw=BackupCipher.transform(out.toByteArray(),pass,false)
+                            try { raw.decodeToString(throwOnInvalidSequence=true) } finally { raw.fill(0) }
                         }
                     } catch(_:Exception){ "error" } finally { pass.fill(' ') }
-                    activity.runOnUiThread { finish(result) }
+                    activity.runOnUiThread { complete(result) }
                 }.start()
             }
             val intent=Intent(if(writing) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
@@ -53,13 +63,15 @@ internal class BackupFiles {
             try { activity.startActivityForResult(intent,1630) } catch(_:Exception){picked(null)}
         }
         if(plain)return choose(charArrayOf())
-        if(android.os.Build.VERSION.SDK_INT<26)return finish("legacy")
         val field=EditText(activity)
         field.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        field.isSaveEnabled=false
+        field.imeOptions=field.imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         val dialog=AlertDialog.Builder(activity).setTitle("Пароль резервной копии")
             .setMessage(if(writing)"От 10 символов. Сохрани пароль отдельно. Без него восстановление невозможно." else "Введи пароль и выбери файл .pdx.")
             .setView(field).setPositiveButton("Выбрать файл",null)
-            .setNegativeButton("Отмена"){_,_->finish("cancel")}.setOnCancelListener{finish("cancel")}.create()
+            .setNegativeButton("Отмена"){_,_->complete("cancel")}.setOnCancelListener{complete("cancel")}
+            .setOnDismissListener{field.text.clear()}.create()
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

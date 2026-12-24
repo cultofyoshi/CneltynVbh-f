@@ -130,3 +130,33 @@ export function createVersionedMemory<T extends { id: string }>(storage: MemoryS
     },
   }
 }
+
+// Multi-key operations are synchronous. If the storage provider fails, attempt
+// every rollback independently, including a write that failed its read-back.
+export function planWrites(store:MemoryStorage,changes:Map<string,string|null>){
+  const prior=new Map([...changes.keys()].map(k=>[k,store.getItem(k)]))
+  function set(k:string,value:string|null){
+    if(value===null)store.removeItem(k)
+    else store.setItem(k,value)
+    if(store.getItem(k)!==value)throw Error("storage")
+  }
+  return ()=>{
+    for(const [k,v] of prior)if(store.getItem(k)!==v)throw Error("changed")
+    const written:string[]=[]
+    try{
+      for(const [k,v] of changes){
+        if(prior.get(k)===v)continue
+        written.push(k)
+        set(k,v)
+      }
+    }catch(error){
+      let failed=false
+      for(const k of written.reverse()){
+        const v=prior.get(k)
+        try{if(store.getItem(k)!==v)set(k,v)}catch{failed=true}
+      }
+      if(failed)throw Error("rollback")
+      throw error
+    }
+  }
+}

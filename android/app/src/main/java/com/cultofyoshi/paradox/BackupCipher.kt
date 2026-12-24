@@ -9,9 +9,10 @@ import javax.crypto.spec.SecretKeySpec
 
 internal object BackupCipher {
     const val limit = 8 * 1024 * 1024
+    const val overhead = 36 + 16
     private val marker = "PARADOX1".toByteArray()
     fun transform(data: ByteArray, password: CharArray, writing: Boolean): ByteArray {
-        require(data.size <= limit + (if (writing) 0 else 52))
+        require(if (writing) data.size <= limit else data.size in overhead..(limit + overhead))
         val header = if (writing) marker + ByteArray(28).also { SecureRandom().nextBytes(it) }
             else data.copyOfRange(0, 36)
         require(header.take(8) == marker.toList())

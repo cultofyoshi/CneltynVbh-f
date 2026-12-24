@@ -1,5 +1,5 @@
 import type { ReviewInput } from "../argumentReview.ts"
-import {isTimestamp,isText,type MemoryStorage} from "../versionedMemory.ts"
+import {isTimestamp,isText,planWrites,type MemoryStorage} from "../versionedMemory.ts"
 export type Exchange={question:string;reply:string}
 export type Chat={id:string;requestId?:string;title:string;updated:string;draft:string;turns:Exchange[];summary:string;closed:boolean}
 export const chatKey="paradox.talk.v1"
@@ -32,9 +32,9 @@ export function talkInput(chat:Chat,personal=""):ReviewInput{
     messages:[{role:"user",text:chat.draft}]}
 }
 export function validChat(c:any):c is Chat{
-  return !!c && (!c.requestId||/^[a-f0-9-]{36}$/.test(c.requestId)) && /^[a-z0-9-]{1,90}$/.test(c.id)&&isTimestamp(c.updated)&&isText(c.title)&&c.title.length<=100&&
+  return !!c && (c.requestId===undefined||typeof c.requestId==="string"&&/^[a-f0-9-]{36}$/.test(c.requestId)) && typeof c.id==="string"&&/^[a-z0-9-]{1,90}$/.test(c.id)&&isTimestamp(c.updated)&&isText(c.title)&&c.title.length<=100&&
     typeof c.closed==="boolean"&&typeof c.draft==="string"&&c.draft.length<=32000&&typeof c.summary==="string"&&
-    Array.isArray(c.turns)&&c.turns.length<=150&&c.turns.every((t:any)=>isText(t.question)&&isText(t.reply)&&t.question.length<=3000&&t.reply.length<=2600)&&c.summary===digest(c.turns)
+    Array.isArray(c.turns)&&c.turns.length<=150&&c.turns.every((t:any)=>isText(t?.question)&&isText(t.reply)&&t.question.length<=3000&&t.reply.length<=2600)&&c.summary===digest(c.turns)
 }
 export function talks(storage:MemoryStorage){
   const pending=new Map<string,Chat>()
@@ -42,7 +42,7 @@ export function talks(storage:MemoryStorage){
   const previews=new Map<string,Pick<Chat,'id'|'closed'|'updated'>>()
   function ids():string[]{
     const list=JSON.parse(storage.getItem(chatKey)||"[]")
-    if(!Array.isArray(list)||!list.every(id=>typeof id==="string"&&/^[a-z0-9-]{1,90}$/.test(id)))throw Error("index")
+    if(!Array.isArray(list)||new Set(list).size!==list.length||!list.every(id=>typeof id==="string"&&/^[a-z0-9-]{1,90}$/.test(id)))throw Error("index")
     return list
   }
   function get(id:string):Chat|undefined{
@@ -53,23 +53,24 @@ export function talks(storage:MemoryStorage){
     }catch{}
     error=true
   }
-  function put(k:string,v:string){
-    storage.setItem(k,v)
-    if(storage.getItem(k)!==v)throw Error("storage")
-  }
   function save(c:Chat){
     pending.set(c.id,c)
     try{
       if(!validChat(c))return false
       const list=ids()
-      put(chatPrefix+c.id,JSON.stringify(c))
-      if(!list.includes(c.id))put(chatKey,JSON.stringify([c.id,...list]))
+      const changes=new Map([[chatPrefix+c.id,JSON.stringify(c)]])
+      if(!list.includes(c.id))changes.set(chatKey,JSON.stringify([c.id,...list]))
+      planWrites(storage,changes)()
       previews.set(c.id,{id:c.id,closed:c.closed,updated:c.updated})
       pending.delete(c.id)
       return true
     }catch{return false}
   }
   return {get,save,dirty:(id:string)=>pending.has(id),error:()=>error,
+    discard(id:string){
+      pending.delete(id)
+      previews.delete(id)
+    },
     all(){
       let list:string[]=[]
       try{list=ids()}catch{error=true}
@@ -90,11 +91,12 @@ export function talks(storage:MemoryStorage){
     remove(id:string){
       try{
         const list=ids()
-        storage.removeItem(chatPrefix+id)
-        if(storage.getItem(chatPrefix+id)!==null)return false
+        if(!list.includes(id)&&!pending.has(id))return false
+        planWrites(storage,new Map<string,string|null>([
+          [chatKey,JSON.stringify(list.filter(x=>x!==id))],[chatPrefix+id,null]
+        ]))()
         previews.delete(id)
         pending.delete(id)
-        put(chatKey,JSON.stringify(list.filter(x=>x!==id)))
         return true
       }catch{return false}
     }
