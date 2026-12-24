@@ -1,5 +1,5 @@
 import {validContext} from '../../src/consequences/protocol.ts'
-import {activate,device,reply} from './auth.mjs'
+import {activate,device,reply,probeLifetime} from './auth.mjs'
 import {plan,infer,models} from './providers.mjs'
 import {parseGenerationInput} from '../../server/dilemma-generation.mjs'
 import {validateDialogue} from '../../server/dialogue.mjs'
@@ -7,30 +7,42 @@ import {validateDialogue} from '../../server/dialogue.mjs'
 const review='/v2/argument-review'
 const generation='/v2/dilemma-generation'
 const day=86400
-// Limit decoded bytes as well as the compressed envelope. No story text is persisted.
-async function readStory(req){
-  const reader=req.body.pipeThrough(new DecompressionStream('gzip')).getReader()
-  const buffer=new Uint8Array(65536)
+// Count actual bytes both before and after decompression, including uncompressed requests.
+async function bounded(stream,limit){
+  const reader=stream.getReader()
+  const buffer=new Uint8Array(limit)
   let length=0
   for(;;){
     const {value,done}=await reader.read()
-    if(done) break
-    if(length+value.length>buffer.length){
+    if(done) return buffer.subarray(0,length)
+    if(length+value.length>limit){
       await reader.cancel()
       return null
     }
     buffer.set(value,length)
     length+=value.length
   }
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,length)))
 }
+
+async function scheduled(event,{DB}){
+  const now=Math.floor(event.scheduledTime/1000)
+  await DB.prepare('DELETE FROM attempts WHERE expires<=?').bind(now).run()
+  await DB.prepare('DELETE FROM jobs WHERE started<?').bind(now-3*day).run()
+  await DB.prepare("DELETE FROM devices WHERE (revoked=1 OR (created<=? AND invitation IN (SELECT digest FROM invites WHERE probe IS NOT NULL))) AND invitation IN (SELECT digest FROM invites WHERE expires<=?)").bind(now-probeLifetime,now).run()
+  await DB.prepare('DELETE FROM invites WHERE expires<=? AND NOT EXISTS (SELECT 1 FROM devices WHERE invitation=invites.digest)').bind(now).run()
+}
+
 async function handle(req,env,ctx){
   const db=env.DB, path=new URL(req.url).pathname
   const now=Math.floor(Date.now()/1000), start=now-now%day
-  const budget=Math.min(7500,Number(env.DAY_BUDGET)||0)
+  const budget=Math.max(0,Math.min(6500,Number(env.DAY_BUDGET)||0))
   if(req.headers.get('X-Paradox-Version')!=='3') return reply(426)
+  // Control endpoints never accept user content.
+  if(req.method==='POST' && ![review,generation,'/v2/stories'].includes(path) && req.body){
+    try{if(!await bounded(req.body,1024)) return reply(413)}catch{return reply(400)}
+  }
   if(path==='/v2/activate' && req.method==='POST') return activate(req,db,now)
-  const owner=await device(req,db)
+  const owner=await device(req,db,now)
   if(!owner) return reply(401)
   const id=owner.id
   if(path==='/v2/revoke' && req.method==='POST'){
@@ -52,9 +64,10 @@ async function handle(req,env,ctx){
       dialogueModel:models[owner.probe||env.DIALOGUE][0],generation:true,discussion:true,stories:true,limits:await limits()})
   }
   if(req.method!=='POST') return reply(404)
-  const cancel=path.match(/^\/v2\/(?:argument-review|dilemma-generation|stories)\/([a-f0-9-]{36})\/cancel$/)
+  const cancel=path.match(/^\/v2\/(argument-review|dilemma-generation|stories)\/([a-f0-9-]{36})\/cancel$/)
   if(cancel){
-    await db.prepare("UPDATE jobs SET state='cancelled' WHERE device=? AND request=? AND state='active'").bind(id,cancel[1]).run()
+    const kind=cancel[1]==='stories'?'story':cancel[1]==='dilemma-generation'?'generation':'dialogue'
+    await db.prepare("UPDATE jobs SET state='cancelled' WHERE device=? AND request=? AND kind=? AND state='active'").bind(id,cancel[2],kind).run()
     return reply(200)
   }
   const story=path==='/v2/stories',gen=path===generation,kind=story?'story':gen?'generation':'dialogue'
@@ -62,16 +75,23 @@ async function handle(req,env,ctx){
   const key=req.headers.get('X-Request-Id')
   if(!key || !/^[a-f0-9-]{36}$/.test(key)) return reply(400)
   const size=Number(req.headers.get('Content-Length'))
-  if(!size || size>(gen?16384:65536)) return reply(413)
+  const limit=gen?16384:65536
+  if(!Number.isSafeInteger(size) || size<=0 || size>limit) return reply(413)
   let data
   try {
-    const packed=(story || path===review) && req.headers.get('X-Paradox-Body')==='gzip'
-    const raw=packed?await readStory(req):await req.json()
-    if(packed && raw===null) return reply(413)
+    const encoding=req.headers.get('X-Paradox-Body')
+    if(encoding && (encoding!=='gzip' || gen)) return reply(415)
+    const wire=await bounded(req.body,limit)
+    if(!wire) return reply(413)
+    if(wire.length!==size) return reply(400)
+    const bytes=encoding?await bounded(new Response(wire).body.pipeThrough(new DecompressionStream('gzip')),limit):wire
+    if(!bytes) return reply(413)
+    const raw=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
     data=story?(validContext(raw)?raw:null):gen?parseGenerationInput(raw):validateDialogue(raw).input
   } catch { return reply(400) }
   if(!data || (data.mode==='personalized' && !data.personalization.strategy)) return reply(400)
   const model=owner.probe||(gen?env.GENERATION:env.DIALOGUE)
+  if(req.signal.aborted) return reply(409)
   const spec=plan(kind,data,model)
   // Admission and reservation share one SQLite write, including concurrent isolates.
   const row=await db.prepare(`INSERT OR IGNORE INTO jobs(device,request,kind,started,reserved,state,model)
@@ -80,10 +100,11 @@ async function handle(req,env,ctx){
     AND (SELECT count(*) FROM jobs WHERE device=? AND started>=?)<40
     AND (SELECT count(*) FROM jobs WHERE device=? AND started>? AND kind=?)<?
     AND (SELECT count(*) FROM jobs WHERE device=? AND started>?)<4
+    AND (SELECT count(*) FROM jobs WHERE started>? AND state='active')<4
     AND NOT EXISTS (SELECT 1 FROM jobs WHERE device=? AND started>? AND state='active')
     AND EXISTS (SELECT 1 FROM devices WHERE id=? AND revoked=0)
     RETURNING request`).bind(id,key,kind,now,spec.reserve,model,start,spec.reserve,budget,id,start,
-      id,now-3600,kind,story?24:gen?6:30,id,now-60,id,now-65,id).first()
+      id,now-3600,kind,story?24:gen?6:30,id,now-60,now-65,id,now-65,id).first()
   if(!row){
     const duplicate=await db.prepare('SELECT state FROM jobs WHERE device=? AND request=?').bind(id,key).first()
     if(duplicate) return reply(409)
@@ -99,9 +120,10 @@ async function handle(req,env,ctx){
     if(!result && (gen || story) && !owner.probe && !req.signal.aborted && Math.floor(Date.now()/1000/day)===start/day){
       const fix=plan(kind,data,env.REPAIR,true)
       const allowed=await db.prepare(`UPDATE jobs SET reserved=reserved+? WHERE device=? AND request=? AND state='active'
+        AND EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked=0)
         AND (SELECT sum(reserved) FROM jobs WHERE started>=?)+?<=? RETURNING request`)
-        .bind(fix.reserve,id,key,start,fix.reserve,budget).first()
-      if(allowed){
+        .bind(fix.reserve,id,key,id,start,fix.reserve,budget).first()
+      if(allowed && !req.signal.aborted){
         const second=await Promise.race([infer(env,fix,data),timeout])
         result=second.result
         estimate=estimate==null||second.estimate==null?null:estimate+second.estimate
@@ -109,8 +131,12 @@ async function handle(req,env,ctx){
     }
     if(result) status=200
   }catch(err){
-    status=err.message==='timeout'?504:503
+    status=err?.message==='timeout'?504:503
   }finally{clearTimeout(timer)}
+  if(req.signal.aborted){
+    await db.prepare("UPDATE jobs SET state='cancelled',estimate=? WHERE device=? AND request=? AND state='active'").bind(estimate,id,key).run()
+    return reply(409)
+  }
   const done=await db.prepare(`UPDATE jobs SET state=?,estimate=? WHERE device=? AND request=? AND state='active'
     AND EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked=0) RETURNING request`)
     .bind(status===200?'done':'error',estimate,id,key,id).first()
@@ -130,6 +156,6 @@ async function handle(req,env,ctx){
   }
   return reply(status,body)
 }
-export default {async fetch(req,env,ctx){
+export default {scheduled,async fetch(req,env,ctx){
   try{return await handle(req,env,ctx)}catch{return reply(503)}
 }}

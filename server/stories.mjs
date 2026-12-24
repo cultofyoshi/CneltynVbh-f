@@ -1,3 +1,4 @@
+import { allowedOutput } from "./model-output.mjs"
 import { validResult } from '../src/consequences/protocol.ts'
 
 const voice = `Ты автор интерактивной философской прозы. Естественный русский, на ты. Пиши короткими предложениями. Одна мысль на абзац. Объясняй на поступках и примерах, без канцелярита и снисходительности. Если нужен термин, поясни его. Цитаты оставляй на языке автора отдельно от пояснений. Верни только JSON.
@@ -41,6 +42,7 @@ narrative — новая конкретная сцена на 300–500 знак
 }
 export function parseStory(c,raw){
   try{
+    if(!allowedOutput(raw))return null
     const v=typeof raw==='string'?JSON.parse(raw):raw
     if(!v || typeof v!=='object')return null
     if(c.events.at(-1)?.kind==='own' && !c.discussion && typeof v.clarification==='string'){
@@ -53,8 +55,10 @@ export function parseStory(c,raw){
 export function ollamaStory({baseUrl='http://127.0.0.1:11434',model='gemma3:12b',transport=fetch}={}){
   return async (input,signal)=>{
     const {schema,messages,max}=storyPlan(input)
-    const r=await transport(baseUrl+'/api/chat',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+    const r=await transport(baseUrl+'/api/chat',{method:'POST',redirect:'error',signal,headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model,messages,format:schema,stream:false,options:{temperature:0.65,num_predict:max,num_ctx:16384}})})
-    return r.ok?parseStory(input,(await r.json()).message.content):null
+    if(!r.ok)return null
+    const result=await r.json()
+    return result?.done===false || result?.done_reason==='length'?null:parseStory(input,result?.message?.content)
   }
 }

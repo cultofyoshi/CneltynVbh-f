@@ -1,3 +1,4 @@
+import { allowedOutput } from "./model-output.mjs"
 const randomInt = max => Math.floor(Math.random()*max)
 const randomUUID = () => crypto.randomUUID()
 import { categoryTitles, dilemmas, philosophyAxes } from "../src/dilemmas.ts"
@@ -48,7 +49,7 @@ function validPersonalization(value) {
     Array.isArray(value.rareCategories) && value.rareCategories.length <= 3 && value.rareCategories.every(isCategory) &&
     Array.isArray(value.preferences) && value.preferences.length <= 3 &&
     value.preferences.every(p => p && Object.keys(p).length === 2 &&
-      Object.hasOwn(philosophyAxes, p.axis) && Object.hasOwn(philosophyAxes[p.axis], p.principle)) &&
+      typeof p.axis==="string" && typeof p.principle==="string" && Object.hasOwn(philosophyAxes, p.axis) && Object.hasOwn(philosophyAxes[p.axis], p.principle)) &&
     [value.revisions, value.completed].every(n => Number.isInteger(n) && n >= 0 && n <= 100) &&
     value.revisions <= value.completed
 }
@@ -123,11 +124,12 @@ export function ollamaGeneration({ baseUrl = "http://127.0.0.1:11434", model = "
     const recent = []
     let correction
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) return null
       const { recentTopics } = input
       if (!unusedSettings.length) unusedSettings.push(...settings)
       const [settingHint] = unusedSettings.splice(randomInt(unusedSettings.length), 1)
       const response = await transport(new URL("/api/chat", baseUrl), {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal,
+        method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
         body: JSON.stringify({
           model, stream: false, keep_alive: "15m", format: generationSchema, options: { temperature: 0.68, top_p: 0.9, top_k: 36, repeat_penalty: 1.08, num_ctx: 3072, num_predict: 560 },
           messages: generationMessages(input, settingHint, recent, correction),
@@ -137,7 +139,8 @@ export function ollamaGeneration({ baseUrl = "http://127.0.0.1:11434", model = "
       const json = await response.json()
       let candidate
       try {
-        const content = JSON.parse(json.message?.content)
+        if (typeof json.message?.content !== "string" || !allowedOutput(json.message.content)) continue
+        const content = JSON.parse(json.message.content)
         // Remove paired emphasis around a word before rejecting any remaining markup.
         if (typeof content.question === "string") {
           content.question = content.question.replace(/\*\*([а-яёА-ЯЁ -]{2,60})\*\*/g, "$1")

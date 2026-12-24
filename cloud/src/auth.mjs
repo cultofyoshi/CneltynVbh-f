@@ -20,8 +20,10 @@ export async function activate(req,db,now){
   await db.prepare('DELETE FROM attempts WHERE expires<?').bind(now).run()
   return row ? reply(200,{token,id}) : reply(410)
 }
-export async function device(req,db){
+// Temporary benchmark devices have a separate lifetime. Ordinary devices retain their existing access.
+export const probeLifetime=86400
+export async function device(req,db,now){
   const token=req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]
   if(!token) return null
-  return db.prepare('SELECT devices.id,invites.probe FROM devices JOIN invites ON invitation=invites.digest WHERE devices.digest=? AND revoked=0').bind(await digest(token)).first()
+  return db.prepare('SELECT devices.id,invites.probe FROM devices JOIN invites ON invitation=invites.digest WHERE devices.digest=? AND revoked=0 AND (invites.probe IS NULL OR devices.created>?)').bind(await digest(token),now-probeLifetime).first()
 }

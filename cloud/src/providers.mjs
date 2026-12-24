@@ -1,3 +1,4 @@
+import { allowedOutput } from "../../server/model-output.mjs"
 import {storyPlan,parseStory} from '../../server/stories.mjs'
 import { generationMessages, generationSchema, settings, matchesTopic, duplicateContent } from '../../server/dilemma-generation.mjs'
 import { dialoguePlan, dialogueVoice, compactReply } from '../../server/dialogue.mjs'
@@ -68,10 +69,13 @@ export async function infer(env, spec, data) {
   const message = raw?.choices?.[0]?.message
   const output = message?.content ?? raw?.response ?? raw?.output?.find?.(o=>o.type==='message')?.content?.find?.(p=>p.type==='output_text')?.text
   const invalid = {estimate,result:null}
-  if(!output || raw?.choices?.[0]?.finish_reason==='length') return invalid
+  const reason=raw?.choices?.[0]?.finish_reason
+  if(!output || (reason != null && reason!=='stop') || raw?.status==='incomplete') return invalid
+  // Structured replies and plain text must never surface internal reasoning or tool calls.
+  if(!allowedOutput(output)) return invalid
   if(spec.story) return {estimate,result:parseStory(data,output)}
   if(spec.task){
-    if(typeof output !== 'string' || /<think|<analysis|<\||<\/think|^analysis:/i.test(output)) return invalid
+    if(typeof output !== 'string') return invalid
     const text=compactReply(output,data.mode?2600:450)
     return {...invalid,result:/[а-яё]/i.test(text)?parseDialogueReply({text}):null}
   }

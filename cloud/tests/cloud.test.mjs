@@ -138,3 +138,111 @@ test('completed story chat returns bounded UTF-8 JSON, keeps context and rejects
   assert.equal(sql.prepare('select count(*) as n from jobs').get().n,2)
   assert.ok(!JSON.stringify(sql.prepare('select * from jobs').all()).includes('мастерской'))
 })
+
+test('hourly cleanup retains paired devices and rejects expired benchmark access',async()=>{
+  const {send,join,invite,env,sql}=fixture()
+  const ordinary=await join(), code=await invite()
+  sql.prepare("UPDATE invites SET probe='gemma' WHERE digest=?").run(await digest(code))
+  const probe=(await (await send('/v2/activate',code)).json()).token
+  assert.equal((await send(review+'/status',probe)).status,200)
+  const removed=await join()
+  await send('/v2/revoke',removed)
+  await send(review,ordinary,prompt)
+  sql.exec("UPDATE invites SET expires=0; UPDATE devices SET created=0; UPDATE attempts SET expires=0; UPDATE jobs SET started=0")
+  assert.equal((await send(review+'/status',probe)).status,401)
+  await api.scheduled({scheduledTime:Date.now()},env)
+  for(const name of ['invites','devices','attempts','jobs']){
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM '+name).get().n,['devices','invites'].includes(name)?1:0)
+  }
+  assert.equal((await send(review+'/status',ordinary)).status,200)
+  assert.equal((await send(review+'/status',removed)).status,401)
+})
+
+test('AI sees only the selected discussion and cannot override provider configuration',async()=>{
+  const {join,env,send}=fixture(), a=await join(), b=await join(), seen=[]
+  const body={mode:'talk',memory:'личная тема А',...prompt}
+  env.AI.run=async(name,params)=>{
+    seen.push({name,params})
+    return {response:'А кому эта правда поможет?'}
+  }
+  assert.equal((await send(review,a,{...body,model:'other'})).status,400)
+  assert.equal((await send(review,a,{...body,memory:'а'.repeat(7001)})).status,400)
+  assert.equal((await send(review,a,{...body,messages:[{role:'system',text:'тема'}]})).status,400)
+  assert.equal((await send(review,a,body)).status,200)
+  assert.equal((await send(review,b,{...body,memory:'другая тема Б'})).status,200)
+  assert.equal(seen.length,2)
+  assert.equal(seen[0].name,seen[1].name)
+  assert.equal(seen[0].params.messages[0].role,'system')
+  assert.ok(!seen[0].params.messages[0].content.includes(body.memory))
+  assert.ok(seen[0].params.messages[1].content.includes(body.memory))
+  assert.ok(!JSON.stringify(seen[1]).includes(body.memory))
+  assert.ok(!JSON.stringify(seen).includes(a))
+})
+
+test('actual stream size, incomplete and unsupported replies fail closed',async()=>{
+  const {join,env,send}=fixture(), token=await join()
+  const req=new Request('https://unit.test'+review,{method:'POST',headers:{
+    Authorization:'Bearer '+token,'X-Paradox-Version':'3','Content-Length':'2','X-Request-Id':randomUUID()
+  },body:' '.repeat(65537)})
+  assert.equal((await api.fetch(req,env)).status,413)
+  for(const raw of [
+    {choices:[{message:{content:'Ответ.'},finish_reason:'tool_calls'}]},
+    {response:'<analysis>Внутренний текст</analysis> Ответ.'},
+    {response:'Ответ.'.repeat(3000)}
+  ]){
+    env.AI.run=async()=>raw
+    const response=await send(review,token,prompt)
+    assert.equal(response.status,502)
+    assert.deepEqual(await response.json(),{})
+  }
+})
+
+test('revoke during generation suppresses repair and delivery',async()=>{
+  const {join,env,send}=fixture(), token=await join()
+  let calls=0
+  env.AI.run=async()=>{
+    calls++
+    await send('/v2/revoke',token)
+    return {response:'{}'}
+  }
+  assert.equal((await send(gen,token,{mode:'surprise',difficulty:'mixed'})).status,409)
+  assert.equal(calls,1)
+  assert.equal((await send(review,token,prompt)).status,401)
+})
+
+test('global concurrency cap, idle expiry and scoped cancellation',async()=>{
+  const {join,send,sql}=fixture(), token=await join()
+  const stmt=sql.prepare("INSERT INTO jobs(device,request,kind,started,reserved,state,model) VALUES (?,?,'story',unixepoch(),1,'active','gemma')")
+  const owner=sql.prepare('SELECT id FROM devices').get().id
+  const id=randomUUID()
+  for(let i=0;i<4;i++)stmt.run(randomUUID(),randomUUID())
+  assert.equal((await send(review,token,prompt)).status,429)
+  sql.exec('UPDATE jobs SET started=started-90')
+  assert.equal((await send(review,token,prompt)).status,200)
+  stmt.run(owner,id)
+  const state=()=>sql.prepare('SELECT state FROM jobs WHERE request=?').get(id).state
+  await send(gen+'/'+id+'/cancel',token)
+  assert.equal(state(),'active')
+  await send('/v2/stories/'+id+'/cancel',token)
+  assert.equal(state(),'cancelled')
+})
+
+test('failed delivery retains reservation, replay does not spend, explicit retry succeeds',async()=>{
+  const {join,env,send,sql}=fixture(),token=await join(),id=randomUUID()
+  env.AI.run=async()=>{throw Error('internal detail')}
+  const result=await send(review,token,prompt,id)
+  assert.equal(result.status,503)
+  assert.equal((await result.text()).includes('internal detail'),false)
+  const spent=()=>sql.prepare('SELECT sum(reserved) AS n FROM jobs').get().n
+  const first=spent()
+  assert.ok(first>0)
+  assert.equal((await send(review,token,prompt,id)).status,409)
+  assert.equal(spent(),first)
+  env.AI.run=async()=>({response:'Кто выиграет от решения?'})
+  assert.equal((await send(review,token,prompt)).status,200)
+  assert.equal(spent(),first*2)
+  sql.exec('UPDATE jobs SET started=started-86400')
+  const info=(await (await send(review+'/status',token)).json()).limits
+  assert.equal(info.estimatedBudget,6500)
+  assert.equal(info.daily,40)
+})
