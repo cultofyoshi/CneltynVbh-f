@@ -1,5 +1,17 @@
 # PARADOX
 
+## «Понимание» · Android 1.6.3 (30)
+
+Тестовая сборка для установки поверх 1.6.2 с той же подписью. В «Обсудить с ИИ» задай собственный вопрос и продолжи беседу позже. В «Обо мне» открой основание наблюдения и сравни свои ответы. Подбор на главной работает локально. В настройках можно отключить анализ и создать защищённую копию.
+
+[Снимки семи экранов](docs/screenshots/understanding/README.md) · [Как устроен подбор](PERSONALIZATION_REPORT.md) · [Память разговора](CONVERSATION_MEMORY.md) · [Перенос данных](DATA_BACKUP.md) · [Проверки](TASKS.md)
+
+| Главная | Разговор | Обо мне |
+|---|---|---|
+| <img src="docs/screenshots/understanding/390-1-home.png" width="210" alt="Главная"> | <img src="docs/screenshots/understanding/390-1-talk.png" width="210" alt="Разговор"> | <img src="docs/screenshots/understanding/390-1-profile.png" width="210" alt="Обо мне"> |
+
+Сборка 1.6.3 ожидает публикации. Ниже ссылка на предыдущую версию.
+
 ## Human Design · Android 1.6.2 (29) · тестовая сборка
 
 **[Скачать PARADOX 1.6.2 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.2-debug/paradox-1.6.2-29-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.2-debug) · Android 6.0+
