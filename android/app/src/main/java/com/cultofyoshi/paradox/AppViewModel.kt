@@ -19,11 +19,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val engine: LecodesEngine = LecodesEngine(application.applicationContext)
 
+    internal val backups = BackupFiles()
     val reading = ReadingService(application, engine)
     private var screen = java.lang.ref.WeakReference<Activity>(null)
 
     init {
         registerParadoxNetwork(engine, application)
+        engine.registerService("paradox.files") { _, _ ->
+            io.letary.lecodes.services.Services.Instance(onCall = { call ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val activity=screen.get()
+                    if(activity==null)call.reject("unavailable")
+                    else backups.open(activity,call.method,call.args.optString(0)){call.resolve(it)}
+                }
+            })
+        }
         engine.registerService("paradox.bars") { _, _ ->
             io.letary.lecodes.services.Services.Instance(onCall = { call ->
                 android.os.Handler(android.os.Looper.getMainLooper()).post {

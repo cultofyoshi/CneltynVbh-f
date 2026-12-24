@@ -32,6 +32,7 @@ export function storyStore(storage:MemoryStorage){
     return !dirty
   }
   return {
+    reload(){loaded=false;blocked=false;dirty=false;entries.clear();damaged.length=0;load()},
     all(){load();return Array.from(entries.values()).sort((a,b)=>b.updated.localeCompare(a.updated))},
     get(id:string){load();return entries.get(id)},
     warning(){

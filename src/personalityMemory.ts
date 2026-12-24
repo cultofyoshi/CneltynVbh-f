@@ -27,7 +27,7 @@ function isPosition(value: unknown): value is Position {
   return value === "A" || value === "B"
 }
 
-function parsePassage(value: unknown): CompletedPassage | null {
+export function parsePassage(value: unknown): CompletedPassage | null {
   if (!isObject(value)) return null
   const { id, dilemmaId, category, completedAt, initialPosition, reasoning,
     otherSideArgument, skippedOtherSide, finalPosition } = value
@@ -60,6 +60,7 @@ export function createPersonalityMemory(storage: MemoryStorage) {
     get persistence() { return memory.persistence },
     getAll: memory.getAll,
     save: memory.save,
+    reload: memory.reload,
     savePrincipleBoundary(id: string, value: PrincipleBoundary) {
       const principleBoundary = parsePrincipleBoundary(value)
       return memory.update(id, entry => entry.dilemmaId === promiseDilemmaId && principleBoundary

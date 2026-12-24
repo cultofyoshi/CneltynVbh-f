@@ -55,6 +55,12 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    @Deprecated("System document picker result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        if(requestCode==1630) viewModel.backups.picked(if(resultCode==RESULT_OK)data?.data else null)
+        else super.onActivityResult(requestCode,resultCode,data)
+    }
+
     override fun onResume() {
         super.onResume()
         LeCodesRuntime.setForeground(true)

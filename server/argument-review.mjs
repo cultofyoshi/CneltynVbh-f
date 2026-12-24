@@ -116,7 +116,7 @@ export function createReviewServer(review, { now = Date.now, timeoutMs = modelTi
       polling.set(account, count + 1)
       if (request.url === route + "/status") {
         const model = health ? await health().catch(()=>"offline") : "unknown"
-        return reply(200, { service:"paradox-v2", version: 3, client:"1.6.2", generation:!!generate,
+        return reply(200, { service:"paradox-v2", version: 3, client:"1.6.3", generation:!!generate,
           stories:!!stories,discussion:true, cancellation:true, model, busy:queue.busy })
       }
       if (cancelling) {
@@ -214,7 +214,7 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "gemm
   return async (input, signal, plainText = false) => {
     const messages = input.messages.map(({ role, text }) => ({ role, content: text }))
     const context = { question: input.question, position: input.position, argument: messages[0].content }
-    const background = JSON.stringify({ question: context.question, position: context.position })
+    const background = JSON.stringify({ question: context.question, position: context.position,memory:input.memory })
     messages[0] = { role: "user", content: plainText
       ? "Тема на экране: " + background
         + "\nМоя реплика:\n" + context.argument
@@ -231,7 +231,7 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "gemm
       body: JSON.stringify({
         model, keep_alive: "15m", stream: false, think: false, ...(plainText ? {} : { format: replySchema }),
         messages: [{ role: "system", content: system }, ...messages],
-        options: { temperature: plainText ? 0.35 : 0.2, top_p: 0.9, top_k: 32, repeat_penalty: 1.06, num_ctx: background.length + JSON.stringify(messages).length < 2500 ? 3072 : 12288, num_predict: plainText ? 200 : 130 },
+        options: { temperature: plainText ? 0.35 : 0.2, top_p: 0.9, top_k: 32, repeat_penalty: 1.06, num_ctx: background.length + JSON.stringify(messages).length < 2500 ? 3072 : 12288, num_predict: input.mode ? 800 : plainText ? 200 : 130 },
       }),
     })
     if (!response.ok) throw new Error("model_unavailable")
@@ -240,7 +240,7 @@ export function ollamaReview({ baseUrl = "http://127.0.0.1:11434", model = "gemm
     if (result.done !== true || typeof text !== "string") return null
     if (plainText) {
       const question = plan.scene && text.replace(plan.scene, "").match(/[^.!?]+\?/)?.[0].trim()
-      return parseDialogueReply({ text: compactReply(question ? plan.scene + " " + question : text) })
+      return parseDialogueReply({ text: compactReply(question ? plan.scene + " " + question : text,input.mode?2600:450) })
     }
     return JSON.parse(text)
   }

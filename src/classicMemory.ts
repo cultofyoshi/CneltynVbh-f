@@ -12,7 +12,7 @@ export interface ClassicAnswer {
   readonly addition?: string
 }
 
-function parseAnswer(value: unknown): ClassicAnswer | null {
+export function parseAnswer(value: unknown): ClassicAnswer | null {
   if (!isObject(value)) return null
   const { id, experimentId, completedAt, answer, addition } = value
   if (!isText(id) || typeof experimentId !== "string"

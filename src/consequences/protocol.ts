@@ -9,7 +9,7 @@ export type Result = Chapter | Ending | { clarification:string } | { reply:strin
 export type Event = Decision & { question:string; change:string; fact:string; cast:string; obligations:string; conflict:string }
 export type Context = {
   topic:string; length:3|5; events:Event[]; scene:string
-  discussion?:{ final:Ending; turns:Turn[]; question:string }
+  discussion?:{ final:Ending; memory?:string; turns:Turn[]; question:string }
 }
 
 export const sentence = (v:unknown,n:number,blank=false): v is string =>
@@ -46,7 +46,7 @@ export function validContext(c:any):c is Context {
       sentence(e.change,280) && sentence(e.question,200) &&
       ["fact","cast","obligations","conflict"].every(k=>sentence(e[k],240)))) return false
   const d=c.discussion
-  return !d || (c.length===c.events.length && keys(d,"final turns question") && validEnding(d.final) &&
+  return !d || (c.length===c.events.length && keys(d,"final turns question"+(d.memory?" memory":"")) && (!d.memory||sentence(d.memory,2100)) && validEnding(d.final) &&
     sentence(d.question,700) && Array.isArray(d.turns) && d.turns.length<=4 && d.turns.every(validTurn))
 }
 export function validResult(c:Context,v:any):v is Result {

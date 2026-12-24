@@ -1,3 +1,4 @@
+import {digest} from "../intelligence/conversation.ts"
 import { decision, normal, sentence, validChapter, validEnding, validResult, validTurn,
   type Chapter,type Context,type Decision,type Ending,type Turn } from "./protocol.ts"
 
@@ -28,7 +29,7 @@ export function context(s:Story,question?:string):Context {
     return {...d,change,question,fact,cast,obligations,conflict}
   })
   const c:Context={topic:s.topic,length:s.length,events,scene:s.chapters[events.length-1]?.narrative || ""}
-  if(question && s.final) c.discussion={final:s.final,turns:s.turns.slice(-4),question}
+  if(question && s.final) c.discussion={final:s.final,turns:s.turns.slice(-4),...(s.turns.length>4?{memory:digest(s.turns)}:{}),question}
   return c
 }
 export function commitChoice(s:Story,original?:Story):Story {

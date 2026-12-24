@@ -9,7 +9,7 @@ export function personalizationSummary(entries: readonly CompletedPassage[], tur
   const profile = buildPersonalityProfile(entries)
   const preferences = profile.distribution.flatMap(({ axis, principles }) => {
     const [a, b] = [...principles].sort((x, y) => y.count - x.count)
-    return a.count >= 2 && a.count > b.count ? [{ axis, principle: a.principle }] : []
+    return a.count+b.count>=3 && a.count >= 2 && a.count > b.count ? [{ axis, principle: a.principle }] : []
   }).slice(0, 3)
   const independent = Object.values(profile.history).map(rows => rows[rows.length-1])
   const frequency = (key: Category) => independent.filter(row => row.category === key).length

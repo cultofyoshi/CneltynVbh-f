@@ -85,6 +85,14 @@ export function createVersionedMemory<T extends { id: string }>(storage: MemoryS
 
   return {
     loadStatus,
+    reload(){
+      const raw=storage.getItem(key)
+      const next=raw===null?[]:decode(raw,parse)
+      if(!next)throw Error("invalid")
+      entries=next
+      canOverwrite=true
+      persistence="accepted"
+    },
     get persistence() { return persistence },
     getAll: () => copies(entries),
     save(entry: T): SaveResult {

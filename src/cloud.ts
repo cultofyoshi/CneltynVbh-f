@@ -23,7 +23,12 @@ export function cloudLabel() {
 }
 export const cloudPair = { endpoint: marker + "/v2/argument-review", token: "" }
 export const isCloud = (url:string) => url.startsWith(marker + "/v2/")
-export const dailyMessage = "Сегодня доступные запросы к ИИ закончились. Ты можешь продолжить в офлайн-режиме. Лимит обновится в 00:00 UTC."
+export function dailyReset(){
+  const now=new Date()
+  const t=new Date(exhaustedUntil>Date.now()?exhaustedUntil:Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1))
+  return "Запросы на сегодня закончились. Лимит обновится "+t.getDate()+"."+String(t.getMonth()+1).padStart(2,"0")+" в "+t.getHours()+":"+String(t.getMinutes()).padStart(2,"0")+" по местному времени."
+}
+export const dailyMessage=dailyReset()
 
 async function call(path:string, body="", code="", key="") {
   const service = Service("paradox.online")
@@ -67,18 +72,19 @@ export async function cloudStatus() {
   if (info.version !== 3 || !info.generation || !info.discussion) return "Требуется обновить приложение."
   const l=info.limits
   exhaustedUntil = !l.daily || !l.estimatedBudget ? l.resetUTC*1000 : 0
-  if (exhaustedUntil>Date.now()) return dailyMessage
+  if (exhaustedUntil>Date.now()) return dailyReset()
   return "Генерация · " + info.model.split("/").pop() + " · ещё " + l.generationHour +
     " за час. Обсуждение · " + info.dialogueModel.split("/").pop() + " · ещё " + l.dialogueHour +
     " за час. На устройстве до " + l.daily + " запросов сегодня при наличии общего бюджета."
 }
 
-export async function cloudRequest(url:string, body:string, inactive:()=>boolean, register?:(cancel:()=>void)=>void) {
-  const path=url.slice(marker.length)
-  const key="xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{
+export function newRequestId(){return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{
     const n=Math.floor(Math.random()*16)
     return (c==="x"?n:(n&3)|8).toString(16)
-  })
+  })}
+export async function cloudRequest(url:string, body:string, inactive:()=>boolean, register?:(cancel:()=>void)=>void,requestId?:string) {
+  const path=url.slice(marker.length)
+  const key=requestId||newRequestId()
   let stopped=false
   const cancel=()=>{
     if(!stopped) void call(path+"/"+key+"/cancel","{}").catch(()=>{})

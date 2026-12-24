@@ -2,6 +2,9 @@ import {isCloud,cloudRequest} from "./cloud.ts"
 import { cancelJob, reviewPairing, reviewFetch } from "./connection.ts"
 
 export type ReviewInput = {
+  mode?: 'talk'|'compare'
+  memory?: string
+  requestId?:string
   question: string
   position?: string
   messages: DialogueMessage[]
@@ -16,7 +19,7 @@ export type QwenReply = {
 
 export const dialogueReplyHeader = "X-Paradox-Reply-Format"
 export const dialogueReplyFormat = "text"
-export const maxDialogueReplyLength = 450
+export const maxDialogueReplyLength = 2600
 
 export function parseDialogueReply(value: unknown): { text: string } | null {
   if (!value || typeof value !== "object" || Object.keys(value).length !== 1) return null
@@ -40,7 +43,7 @@ export function parseQwenReply(value: unknown): QwenReply | null {
 
 export type ReviewResult =
   | { kind: "success"; reply: { text: string } }
-  | { kind: "network" | "limited" | "daily" | "service" | "unconfigured" | "timeout" | "expired" | "access" }
+  | { kind: "network" | "limited" | "daily" | "service" | "unconfigured" | "timeout" | "expired" | "access" | "busy" | "invalid" | "offline" }
 
 const fallback = (globalThis as { __paradoxReviewUrl?: string }).__paradoxReviewUrl ?? ""
 
@@ -61,9 +64,9 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
   async function send(): Promise<ReviewResult> {
     let response: Awaited<ReturnType<typeof reviewFetch>>
     try {
-      response = isCloud(endpoint) ? await cloudRequest(endpoint, JSON.stringify(input), () => expired || inactive()) : await reviewFetch(endpoint, "POST",
+      response = isCloud(endpoint) ? await cloudRequest(endpoint, JSON.stringify({...input,requestId:undefined}), () => expired || inactive(),undefined,input.requestId) : await reviewFetch(endpoint, "POST",
         { ...headers, "Content-Type": "application/json", [dialogueReplyHeader]: dialogueReplyFormat },
-        JSON.stringify(input))
+        JSON.stringify({...input,requestId:undefined}))
       if (response.status === 202) {
         const id = response.json()?.id
         if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id)) return { kind: "service" }
@@ -79,11 +82,14 @@ export async function requestArgumentReview(input: ReviewInput, inactive = () =>
     } catch {
       return { kind: "network" }
     }
+    if (response.status === 599) return {kind:"offline"}
     if (response.status === 0) return { kind: "network" }
     if (response.status === 401 || response.status === 403) return { kind: "access" }
     if (response.status === 409) return { kind: "expired" }
     if (response.status === 460) return { kind: "daily" }
     if (response.status === 429) return { kind: "limited" }
+    if (response.status === 502) return {kind:"invalid"}
+    if (response.status === 503) return {kind:"busy"}
     if (response.status === 504) return { kind: "timeout" }
     if (response.status !== 200) return { kind: "service" }
     try {

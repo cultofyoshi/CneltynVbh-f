@@ -65,7 +65,7 @@ async function handle(req,env,ctx){
   if(!size || size>(gen?16384:65536)) return reply(413)
   let data
   try {
-    const packed=story && req.headers.get('X-Paradox-Body')==='gzip'
+    const packed=(story || path===review) && req.headers.get('X-Paradox-Body')==='gzip'
     const raw=packed?await readStory(req):await req.json()
     if(packed && raw===null) return reply(413)
     data=story?(validContext(raw)?raw:null):gen?parseGenerationInput(raw):validateDialogue(raw).input

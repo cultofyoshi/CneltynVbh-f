@@ -70,7 +70,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
                     if (path.endsWith("/cancel")) pending.remove(path.split("/")[3])?.cancel()
                     if (!get) {
                         val bytes = payload.toByteArray(Charsets.UTF_8)
-                        if (path == "/v2/stories" && bytes.size > 1024) {
+                        if ((path == "/v2/stories" || path == "/v2/argument-review") && bytes.size > 1024) {
                             // Keep the entire scene and dialogue while reducing mobile upload size.
                             require(bytes.size <= 65536)
                             val buffer = ByteArrayOutputStream()
@@ -82,12 +82,14 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
                             req.post(bytes.toRequestBody("application/json; charset=utf-8".toMediaType()))
                         }
                     }
-                    val task = (if (path == "/v2/stories") storyClient else cloudClient).newCall(req.build())
+                    val task = (if (path == "/v2/stories" || path == "/v2/argument-review") storyClient else cloudClient).newCall(req.build())
                     if (requestId.isNotEmpty()) pending[requestId]=task
                     task.enqueue(object : Callback {
                         override fun onFailure(c: Call, e: IOException) {
                             pending.remove(requestId,c)
-                            handler.post { call.reject("network") }
+                            val offline=context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork==null
+                            val code=if (offline) 599 else if (e is java.io.InterruptedIOException) 504 else 0
+                            handler.post { call.resolve(JSONObject().put("status",code).put("data","{}").toString()) }
                         }
                         override fun onResponse(c: Call, response: Response) {
                             pending.remove(requestId,c)

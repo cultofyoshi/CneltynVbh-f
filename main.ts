@@ -1,9 +1,14 @@
+import {newCompletionIdentity} from "./src/reflection"
+import {dailyReset} from "./src/cloud"
+import {portrait,settings,defaults,metrics,profileKey,recommend,type Settings,type Insight} from "./src/intelligence/profile"
+import {talks,talkInput,digest,type Chat} from "./src/intelligence/conversation"
+import {snapshot,bytes,prepareImport} from "./src/intelligence/backup"
 import {storyStore} from "./src/consequences/history"
 import {provider,storyRequest} from "./src/consequences/network"
 import {createStory,commitChoice,context,forkStory,receive,summary,type Story} from "./src/consequences/engine"
 import {type Decision} from "./src/consequences/protocol"
 import {philosophyAxes} from "./src/dilemmas"
-import { cloudActive, selectProvider, cloudStatus, hasCloudAccess, activateCloud, revokeCloud, dailyMessage, cloudLabel } from "./src/cloud"
+import { newRequestId, cloudActive, selectProvider, cloudStatus, hasCloudAccess, activateCloud, revokeCloud, dailyMessage, cloudLabel } from "./src/cloud"
 import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { checkConnection, isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
@@ -46,7 +51,7 @@ function sp(n:number){
 const gutter=20
 const surfaceRadius=16
 function section(t:string){
-  return wrappedText(t).style({color:primaryText,fontWeight:700,fontSize:sp(22),lineHeight:sp(28)})
+  return wrappedText(t).style({color:primaryText,fontWeight:700,fontSize:Math.min(sp(22),Math.floor((Math.max(320,device.width||360)-40)/Math.max(6,Math.max(...t.split(" ").map(w=>w.length))*.61))),lineHeight:sp(28)})
 }
 function chatBubble(who:string,text:string,name?:string){
   const mine=who==="Ты"
@@ -175,7 +180,7 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
 }
 
 function heading(text: string) {
-  return wrappedText(text).style({ color: primaryText, fontSize: Math.min(sp(30),Math.floor(device.width/7)), lineHeight: Math.min(sp(37),Math.floor(device.width/5.5)), fontWeight: 700 })
+  return wrappedText(text).style({ color: primaryText, fontSize: Math.min(sp(30),Math.floor(Math.max(320,device.width||360)/7)), lineHeight: Math.min(sp(37),Math.floor(Math.max(320,device.width||360)/5.5)), fontWeight: 700 })
 }
 
 function metadata(dilemma: Dilemma) {
@@ -215,7 +220,8 @@ const sourceActions = {
 }
 
 type PassageSource =
-  | { kind: "featured" | "category" | "collection" | "online" | "generated" }
+  | {kind:"featured";prior?:CompletedPassage}
+  | { kind: "category" | "collection" | "online" | "generated" }
   | { kind: "random"; onReturn: () => void }
   | { kind: "record"; repeat: RepeatAttempt }
 
@@ -363,12 +369,14 @@ function openArgumentReview(context: Omit<ReviewInput, "messages">, argument: st
   const errors = {
     access: "Личный код отклонён. Проверь подключение в настройках ИИ.",
     network: "Связь прервалась. Можно повторить запрос или завершить обсуждение.",
-    daily: dailyMessage,
+    get daily(){return dailyReset()},
     limited: "Слишком много запросов. Попробуй немного позже.",
     expired: "Срок диалога истёк. Начни заново с исходного аргумента. Набранная реплика останется в поле.",
     service: "Модель пока недоступна. Попробуй ещё раз или вернись к аргументу.",
     unconfigured: "Чат с ИИ недоступен в этой сборке.",
     timeout: "Модель не успела ответить. Можно повторить запрос или завершить обсуждение.",
+    busy:"Модель сейчас занята. Попробуй позже.",invalid:"Обратная связь недоступна. Не удалось разобрать ответ модели.",
+    offline:"Нет сети. Подключись к интернету.",
     interrupted: "Запрос прерван. Можно отправить его снова.",
   }
 
@@ -595,6 +603,8 @@ function openPrincipleBoundary(passageId: string, onSave: (persistence: "accepte
 
 function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: CompletedPassage) {
   const result = signal(personalityMemory.save(completed))
+  const previous=session.source.kind==="featured"?session.source.prior:undefined
+  if(result.value.outcome!=="invalid"&&(session.source.kind==="featured"||featured.value.d.id===dilemma.id))featured.value=pickHome(dilemma.id)
   const boundarySaved = signal(false)
   const repeat = session.source.kind === "record" ? session.source.repeat : undefined
 
@@ -633,6 +643,7 @@ function confirmCompletion(dilemma: Dilemma, session: PassageFlow, completed: Co
       }
       return [caption("Ответ сохранён.")]
     }).style({ gap: 12 }),
+    ...(previous&&result.value.outcome!=="invalid"?[textBlock("В прошлый раз",positionText(dilemma,previous.finalPosition)),action("Сравнить ответы","compare-featured",()=>comparePair({kind:"dilemma",item:dilemma},previous,completed))]:[]),
     ...(dilemma.id === promiseDilemmaId ? [UIColumn(() => result.value.outcome === "invalid" || boundarySaved.value ? [] : [
       action("Проверить свой принцип", "open-principle-boundary", () => {
         openPrincipleBoundary(completed.id, persistence => {
@@ -670,6 +681,8 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
     if (!confirming.value) return
     confirming.value = false
     const removal = personalityMemory.remove(id)
+    dropComparison(id)
+    if(featured.value.prior?.id===id)featured.value=pickHome()
     onRemoved(removal.persistence === "session-only"
       ? "Запись удалена в текущем сеансе и может вернуться после перезапуска."
       : "Запись удалена.")
@@ -828,7 +841,7 @@ function openQuestionTimeline(question: TimelineQuestion) {
           "timeline-row-" + index,
           () => openClassicRecord(entry.id, message => { notice.value = message }, true, orderedAnswers[index - 1])
         ))
-      return count === 1 ? [...rows, body(nextComparison)] : rows
+      return count === 1 ? [...rows, body(nextComparison)] : [action("Сравнить две попытки","compare-select",()=>choosePair(question,question.kind==="dilemma"?orderedPassages:orderedAnswers)),...rows]
     }).style({ gap: 12 })
   ).style({ gap: 16 }), { footer: deletionNotice(notice) }).onOpen(() => {
     if (question.kind === "dilemma") {
@@ -847,7 +860,13 @@ function openMirror(replace=false) {
   const profile = signal(buildPersonalityProfile(personalityMemory.getAll()))
   const completedStories=signal(summary(stories.all()).complete)
   const screen=page("mirror", UIColumn(
-    heading("Обо мне"),section("Моя статистика"),
+    heading("Обо мне"),
+    UIColumn(()=>{void profile.value;const p=currentPortrait()
+      return p.insights.length?[section("Что я замечаю в своих ответах"),...profileContent().slice(1,2)]:[section("Что я замечаю в своих ответах"),caption("Начни с вопроса и запиши свой довод. Здесь можно будет проверить, какие решения повторяются.")]
+    }).style({gap:12}),
+    action("История дилемм", "open-history", openHistory),
+    UIColumn(()=>{void profile.value;return profileContent().slice(currentPortrait().insights.length?2:0)}).style({gap:12}),
+    section("Все результаты · Моя статистика"),
     UIColumn(() => [
       body("Всего ответов · "+(profile.value.completedCount+classicsCount.value)+"\nПройдено историй · "+completedStories.value),
       wrappedText("Завершено дилемм: " + profile.value.completedCount)
@@ -860,16 +879,17 @@ function openMirror(replace=false) {
       wrappedText("Пересмотров позиции: " + profile.value.revisions)
         .style({ color: mutedColor, fontSize:sp(16) }),
     ]).style({ gap: 7, p: 16, borderRadius: surfaceRadius, bgColor: softAccent }),
-    action("История дилемм", "open-history", openHistory),
+    UIColumn(()=>{void profile.value;const m=metrics(personalityMemory.getAll(),classicMemory.getAll(),stories.all())
+      return [caption("Уникальных вопросов · "+m.unique+"\nПовторных ответов · "+m.repeats+"\nСмен позиции между попытками · "+m.between+"\nВ число дилемм уже включены вопросы ИИ. Истории считаются отдельно.")] }),
     action("Ответы на популярные дилеммы", "mirror-classics", openClassicAnswers),
     action("Как менялись мои ответы", "open-answer-changes", openAnswerChanges),
     narrative.block,
     UIColumn(()=>!profile.value.completedCount&&!classicsCount.value?[action("Выбрать первый вопрос","mirror-begin",openOffline,true)]:[]),
     UIColumn(()=>{
-      const counts=categories.map(k=>({label:categoryTitles[k],n:Object.values(profile.value.history).flat().filter(p=>p.category===k).length})).filter(c=>c.n).sort((a,b)=>b.n-a.n)
-      return counts.length?[section("Мои любимые темы"),...counts.slice(0,3).map(c=>UIColumn(body(c.label+" · "+c.n),UIColumn().style({height:6,borderRadius:3,bgColor:accentText,width:(100*c.n/counts[0].n+"%") as `${number}%`})).style({gap:6}))]:[caption("Начни с вопроса на главной. Здесь ты увидишь, какие темы чаще выбираешь.")]
+      if(!config().enabled)return []; const current=currentPortrait();const counts=categories.map(k=>({label:categoryTitles[k],n:current.latest.filter(p=>p.category===k).length})).filter(c=>c.n).sort((a,b)=>b.n-a.n)
+      return counts.length?[section("Разные вопросы по темам"),...counts.slice(0,3).map(c=>UIColumn(body(c.label+" · "+c.n),UIColumn().style({height:6,borderRadius:3,bgColor:accentText,width:(100*c.n/counts[0].n+"%") as `${number}%`})).style({gap:6}))]:[caption("Начни с вопроса на главной. Здесь ты увидишь, какие темы чаще выбираешь.")]
     }).style({gap:8}),
-    UIColumn(() => {const observations=mirrorObservations(profile.value); return observations.length?[section("Как я принимаю решения"),...observations.map((text, index) => body(text).named("mirror-observation-" + index))]:[]}).style({ gap: 16 })
+    UIColumn(() => {void profile.value;const observations=mirrorObservations(currentPortrait().profile).filter(t=>t.includes("исходный выбор")); return observations.length?[section("Как я принимаю решения"),...observations.map((text, index) => body(text).named("mirror-observation-" + index))]:[]}).style({ gap: 16 })
   ).style({ gap: 16 }),{tab:2}).onOpen(() => {
     completedStories.value=summary(stories.all()).complete
     narrative.refresh()
@@ -950,6 +970,7 @@ function startDilemma(dilemma: Dilemma, source: PassageSource, replace = false, 
     ...listen([dilemma.title,dilemmaContext(dilemma),dilemma.positionA,dilemma.positionB].join(". ")),
     positionCard(dilemma, "A", () => pick("A")),
     positionCard(dilemma, "B", () => pick("B")),
+    ...(source.kind==="featured"&&source.prior?[action("Показать прошлый ответ","prior-answer",()=>openPassageRecord(source.prior.id,()=>{}))]:[]),
     ...(regenerate && isGeneratedDilemma(dilemma) ? [action("Другая дилемма", "ai-regenerate", regenerate),
       saveGeneratedAction(dilemma)] : []),
   ).style({ gap: 12 }), source, 1, { hasDraft: () => hasPassageDraft(session) })
@@ -1021,6 +1042,7 @@ function openClassicRecord(id: string, onRemoved: (message: string) => void, fro
     if (!confirming.value) return
     confirming.value = false
     const result = classicMemory.remove(id)
+    dropComparison(id)
     onRemoved(result.persistence === "session-only"
       ? "Ответ удалён в текущем сеансе и может вернуться после перезапуска."
       : "Ответ удалён.")
@@ -1528,7 +1550,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
     outdated: "Сервер необходимо обновить.",
     unconfigured: "Подключи ИИ, чтобы создавать дилеммы.",
     access: "Подключение больше не действует. Проверь код подключения.",
-    daily: dailyMessage,
+    get daily(){return dailyReset()},
     limited: "Сервер занят или достигнут лимит. Попробуй немного позже.",
     network: "Сейчас не удаётся связаться с ИИ.",
     service: "Не удалось создать подходящую дилемму. Попробуй ещё раз.",
@@ -1592,13 +1614,13 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
   else Router.push(screen, transition)
 }
 
-function openCreateDilemma(chooseTopic=false) {
+function openCreateDilemma(chooseTopic=false,seed="") {
   const difficulty = signal<GenerationDepth>("mixed")
   const showDepth = signal(false)
   function surprise() { openGenerationRequest({ mode: "surprise", difficulty: difficulty.value }) }
   function topic() {
-    let draft=""
-    const field = draftField("ai-custom-topic", "Например, свобода воли", "", text=>draft=text)
+    let draft=seed
+    const field = draftField("ai-custom-topic", "Например, свобода воли", seed, text=>draft=text)
     Router.push(page("ai-topic", UIColumn(
       heading("По теме"),
       ...categories.map(category => action(categoryTitles[category], "ai-category-" + category,
@@ -1616,7 +1638,7 @@ function openCreateDilemma(chooseTopic=false) {
     }}).onOpen(field.restore), transition)
   }
   function personalized() {
-    const summary = personalizationSummary(personalityMemory.getAll(), personalTurn)
+    const summary = personalizationSummary(currentPortrait().ordered, personalTurn)
     Router.push(page("ai-personalization", UIColumn(
       intro("Для меня", "Сервер получит сводку без текстов ответов: число прохождений и пересмотров, редко выбранные категории и повторяющиеся принципы. Недавние вопросы используются для проверки повторов."),
       ...(summary.strategy ? [action("Разрешить и создать", "ai-consent", () => {
@@ -1712,7 +1734,7 @@ function storySetup(){
       },true)],false,{hasDraft:()=>!!text.trim(),onBack:back},field.restore)
   }
   function personal(){
-    const p=personalizationSummary(personalityMemory.getAll())
+    const p=personalizationSummary(currentPortrait().ordered)
     const focus=p.preferences.map(x=>philosophyAxes[x.axis][x.principle] as string).join(", ")
     const topic=p.strategy && (focus?"Граница принципов: "+focus:"Редко выбранные темы: "+p.rareCategories.map(k=>categoryTitles[k]).join(", "))
     storyScreen("consent",[
@@ -1953,56 +1975,368 @@ function compareStories(root:Story,s:Story){
     body("Что осталось для тебя важным в обеих версиях? Что удалось сохранить только в одной?")])
 }
 function storyChat(id:string,replace=false){
+  const pending=signal<Story|null>(null)
   let s=stories.get(id),job:ReturnType<typeof storyRequest>
   const busy=signal(false),message=signal(""),server=signal(provider())
+  let attempt:string|undefined
   const field=draftField("story-chat-input","Например, что я упустил?",s.question,question=>{
+    if(s.question!==question)attempt=undefined
     s={...s,question}
+    if(pending.value){if(question!==pending.value.turns.slice(-1)[0].question)pending.value={...pending.value,question};return}
     if(!stories.save(s))message.value=stories.warning()||"Сократи черновик перед выходом."
   })
-  function close(){job?.stop();field.leave()}
+  function close(){job?.stop();busy.value=false;field.leave()}
   async function send(){
     if(busy.value)return
     const question=field.read("Задай вопрос.",700)
     if(!question)return
     busy.value=true
     message.value=""
-    job=storyRequest(context(s,question))
-    const result=await job.run()
-    if(job.closed())return
+    const current=job=storyRequest(context(s,question),attempt??=newRequestId())
+    const result=await current.run()
+    if(current.closed())return
     if(typeof result==="object" && "reply" in result){
-      field.clearIfUnchanged(question)
-      stories.save({...s,turns:[...s.turns,{question,reply:result.reply}]})
+      const next={...s,question:s.question===question?"":s.question,turns:[...s.turns,{question,reply:result.reply}]}
+      if(!stories.save(next)){
+        busy.value=false
+        pending.value=next
+        message.value=caution
+        return
+      }
+      s=next
       storyChat(id,true)
     }else{
+      if(typeof result==="string"&&!result.includes("соединение")&&!result.includes("ожидания"))attempt=undefined
       message.value=typeof result==="string"?result:"Попробуй ещё раз."
       busy.value=false
     }
   }
   storyScreen("chat",[heading("Обсудить мои решения"),
     ...s.turns.flatMap(t=>[chatBubble("Ты",t.question),chatBubble("ИИ",t.reply)]),
-    UIColumn(()=>[caption("Контекст этой истории, разбор и четыре последние пары реплик получит "+(server.value||"выбранный сервер")+".")]),
-    field.content,UIColumn(()=>busy.value?[caption("ИИ обдумывает ответ…")]:[
+    UIColumn(()=>[caption("Историю, разбор, выдержки и до четырёх последних пар реплик получит "+(server.value||"выбранный сервер")+".")]),
+    field.content,UIColumn(()=>pending.value?[chatBubble("ИИ",pending.value.turns.slice(-1)[0].reply),validationText(caution),action("Повторить сохранение","story-chat-retry",()=>{if(stories.save(pending.value))storyChat(id,true)})]:busy.value?[caption("ИИ обдумывает ответ…")]:[
       ...(message.value?[validationText(message.value)]:[]),
       action("Отправить","story-chat-send",send,true),action("Подключение ИИ","story-chat-connect",openConnection)
     ]).style({gap:10})],replace,{onBack:()=>{close();popScreen()},beforeHome:close},()=>{server.value=provider();field.restore()})
 }
 
+const chats=talks(localStorage)
+const config=()=>settings(localStorage)
+const currentPortrait=()=>portrait(personalityMemory.getAll(),config())
+const nowIso=()=>new Date().toISOString()
+const caution="Не удалось записать изменения. Освободи место и повтори сохранение."
+function stack(...children:any[]){return UIColumn(...children).style({gap:14})}
+function openPage(id:string,children:any[],replace=false,options:PageOptions={},refresh=()=>{}){
+  const screen=page(id,stack(...children),options).onOpen(refresh)
+  if(replace)Router.replace(screen,transition)
+  else Router.push(screen,transition)
+}
+function changeSettings(change:Partial<Settings>){
+  try{
+    const raw=JSON.stringify({...config(),...change})
+    localStorage.setItem(profileKey,raw)
+    return localStorage.getItem(profileKey)===raw
+  }catch{return false}
+}
+function toggle(list:string[],id:string){return list.includes(id)?list.filter(x=>x!==id):[...list,id]}
+function errorText(k:string){
+  return ({offline:"Нет сети. Подключись к интернету.",access:"Доступ истёк. Подключи ИИ заново.",limited:"Слишком много запросов. Попробуй позже.",daily:dailyReset(),
+    unconfigured:"Сначала подключи ИИ.",network:"Ответ не пришёл. Проверь соединение. Текст остался в поле.",
+    timeout:"Время ожидания истекло. Сервер мог закончить обработку.",service:"Сервер временно недоступен.",
+    expired:"Сервер уже принял запрос, но ответ не дошёл. Новая отправка потратит ещё один запрос.",
+    invalid:"Обратная связь недоступна. Не удалось разобрать ответ модели.",busy:"Модель занята. Попробуй позже."})[k]||"Не удалось получить ответ."
+}
+function openTalks(){
+  const rev=signal(0)
+  openPage("talks",[heading("Мои разговоры"),action("Новый разговор","talk-new",openOnline,true),
+    UIColumn(()=>{void rev.value
+      const rows=chats.all()
+      return [...(chats.error()?[caption("Одну из записей не удалось прочитать.")]:[]),
+        ...(rows.length?rows.map((c,i)=>action(infoCard(c.title,completionTime(c.updated),caption(c.closed?"Завершён":"Продолжить")),"talk-"+i,()=>openTalk(c))):[caption("Начни с мысли или вопроса. Беседа появится здесь.")])]
+    }).style({gap:12})],false,{},()=>rev.value++)
+}
+function remember(text:string){
+  const f=draftField("note-text","Твоя формулировка",text,()=>{})
+  const warning=signal("")
+  openPage("remember",[heading("Сохранить мысль"),caption("Только твоя формулировка появится в профиле. На статистику решений она не влияет."),f.content,
+    UIColumn(()=>warning.value?[caption(warning.value)]:[]),action("Сохранить в профиле","note-save",()=>{
+      const note=f.read("Сформулируй мысль.",700)
+      if(note&&changeSettings({notes:[note,...config().notes]}))popScreen()
+      else if(note)warning.value=caution
+    },true),action("Отмена","note-cancel",popScreen)])
+}
+function openTalk(initial:Chat,replace=false,auto=false){
+  let c={...initial},inactive=false,epoch=0
+  const busy=signal(false),warning=signal(""),menu=signal(false),more=signal(4),attach=signal(false)
+  const detail=signal("")
+  function save(){
+    c={...c,updated:nowIso()}
+    const ok=chats.save(c)
+    warning.value=ok?"":caution
+    return ok
+  }
+  const f=draftField("talk-input","Твой ответ",c.draft,v=>{if(c.draft!==v){c={...c,draft:v,requestId:undefined,closed:false};save()}})
+  function leave(){inactive=true;epoch++;f.leave()}
+  function back(){
+    leave()
+    if(chats.dirty(c.id))confirmDraftExit("Выйти без сохранения","talk-discard",()=>Router.pop(-2,transition))
+    else popScreen()
+  }
+  async function send(){
+    if(busy.value||inactive)return
+    if(c.turns.length>=150){warning.value="В этой беседе уже 150 ответов. Начни новый разговор.";return}
+    const q=f.read("Напиши свою мысль.",3000)
+    if(!q)return
+    const input=talkInput(c,attach.value?detail.value:"")
+    if(!c.requestId)c={...c,requestId:newRequestId()}
+    input.requestId=c.requestId
+    if(!save())return
+    busy.value=true
+    const n=++epoch
+    const res=await requestArgumentReview(input,()=>inactive||n!==epoch)
+    if(inactive||n!==epoch)return
+    busy.value=false
+    if(res.kind!=="success"){if(!["timeout","network","offline"].includes(res.kind)){c={...c,requestId:undefined};save()}warning.value=errorText(res.kind);return}
+    const turns=[...c.turns,{question:q,reply:res.reply.text}]
+    c={...c,requestId:undefined,turns,summary:digest(turns),draft:c.draft===q?"":c.draft,closed:false}
+    save()
+    openTalk(c,true)
+  }
+  function rename(){
+    const t=draftField("rename-text","Название",c.title,()=>{})
+    openPage("rename",[heading("Название разговора"),t.content,action("Готово","rename-ok",()=>{
+      const title=t.read("Напиши название.",100)
+      if(title){c={...c,title};save();popScreen()}
+    },true)])
+  }
+  function remove(){
+    const err=signal("")
+    openPage("delete-talk",[heading("Удалить разговор?"),caption("Все реплики и черновик исчезнут с этого устройства."),UIColumn(()=>err.value?[caption(err.value)]:[]),
+      action("Отмена","talk-cancel",popScreen),deleteAction("Удалить","talk-delete-yes",()=>{
+        if(chats.remove(c.id))Router.pop(-2,transition)
+        else err.value=caution
+      })])
+  }
+  const last=c.turns[c.turns.length-1]
+  function refresh(){
+    if(inactive)busy.value=false
+    inactive=false;f.restore()
+    detail.value=config().share&&config().enabled?[...config().notes,...currentPortrait().insights.filter(x=>config().yes.includes(x.id)).map(x=>x.description)].slice(0,2).join("\n").slice(0,550):""
+    if(chats.dirty(c.id))warning.value=caution
+  }
+  openPage("talk",[UIColumn(()=>[heading(c.title),completionTime(c.updated)]),
+    UIColumn(()=>[...(c.turns.length>more.value?[action("Показать предыдущие","talk-more",()=>more.value+=8)]:[]),
+      ...c.turns.slice(-more.value).flatMap((t,i)=>[chatBubble("Ты",t.question),chatBubble("ИИ",t.reply,"talk-reply-"+i)])]).style({gap:12}),
+    f.content,caption("Сервер получит текущую реплику, тему, выдержки из этой беседы и последние сообщения."),
+    UIColumn(()=>busy.value?[caption("ИИ обдумывает ответ…"),action("Остановить","talk-stop",()=>{inactive=true;openTalk(c,true)})]:[
+      ...(warning.value?[validationText(warning.value)]:[]),
+      ...(chats.dirty(c.id)?[action("Повторить сохранение","talk-retry-save",()=>{if(save())openTalk(c,true)},true)]:[
+        ...(detail.value?[caption("По желанию можно приложить только этот текст к следующей реплике.\n"+detail.value),action(attach.value?"Не прикладывать":"Приложить к сообщению","talk-share",()=>{attach.value=!attach.value;c={...c,requestId:undefined}})]:[]),
+        action("Отправить","talk-send",send,true)]),
+      action("Подсказки и действия","talk-menu",()=>menu.value=!menu.value),
+      ...(menu.value?["Приведи пример","Возрази мне","Объясни проще","Подведи итог"].map((x,i)=>action(x,"talk-tool-"+i,()=>f.suggest(x))):[]),
+      ...(last?[action("Создать дилемму по теме","talk-create",()=>openCreateDilemma(true,c.turns[0].question.slice(0,200))),
+        ...(config().enabled?[action("Сохранить мысль в профиле","talk-note",()=>remember(last.question))]:[])]:[]),
+      action("Подключение ИИ","talk-connect",openConnection),
+      action("Переименовать","talk-rename",rename),
+      action("Завершить разговор","talk-end",()=>{f.leave();c={...c,closed:true};if(save())popScreen()}),
+      deleteAction("Удалить разговор","talk-delete",remove)
+    ]).style({gap:10})],replace,{beforeHome:leave,onBack:back,hasDraft:()=>chats.dirty(c.id)},refresh)
+  if(auto)setTimeout(()=>{if(!inactive&&epoch===0)void send()},60)
+}
 function openOnline() {
-  const paired = signal(connectionLabel())
-  Router.push(page("online", UIColumn(
-    heading("Обсудить с ИИ"),
-    body("Сначала напиши, что думаешь. ИИ предложит другой взгляд или задаст вопрос."),
-    UIColumn(()=>paired.value==="Нет подключения"?[caption("Чтобы получить ответ, сначала подключи ИИ."),action("Подключить ИИ","connect-now",openConnection,true)]:[]),
-    action("Создать новый вопрос","online-create-ai",()=>openCreateDilemma(),true),
-    action("Выбрать тему для разговора","online-topic",()=>openCreateDilemma(true)),
-    action("Обсудить готовую дилемму","online-dilemmas",()=>openOnlineQuestions("dilemma")),
+  const paired=signal(connectionLabel()),rev=signal(0)
+  let draft=""
+  const f=draftField("thought","Напиши свою мысль или вопрос…","",v=>draft=v)
+  function start(){
+    const text=f.read("Напиши хотя бы одну мысль.",3000)
+    if(!text)return
+    const c:Chat={id:newCompletionIdentity().id,title:text.trim().replace(/\s+/g," ").slice(0,68),updated:nowIso(),draft:text,summary:"",turns:[],closed:false}
+    openPage("talk-preview",[heading("Начать разговор?"),caption("Получатель · "+(provider()||"подключённый сервер")),
+      body(text),caption("Отправим эту мысль. При продолжении — тему, краткие выдержки из этой беседы и последние реплики. Другие разговоры и история остаются на устройстве."),
+      action("Отправить и начать","talk-confirm",()=>{chats.save(c);f.clearIfUnchanged(text);openTalk(c,true,true)},true)])
+  }
+  openPage("online",[heading("Обсудить с ИИ"),body("О чём ты сегодня задумался?"),f.content,
+    action("Начать разговор","talk-start",start,true),
+    UIColumn(()=>{void rev.value;const last=chats.resume();return last?[action("Продолжить разговор","talk-resume",()=>openTalk(last))]:[]}),
+    UIColumn(()=>paired.value==="Нет подключения"?[caption("Чтобы получить ответ, сначала подключи ИИ."),action("Подключить ИИ","connect-now",openConnection)]:[]),
+    section("Или выбери другой формат"),
+    action("Создать дилемму","online-create-ai",()=>openCreateDilemma()),
+    action("Обсудить готовый вопрос","online-dilemmas",()=>openOnlineQuestions("dilemma")),
     action("Обсудить мысленный эксперимент","online-classics",()=>openOnlineQuestions("classic")),
     action("Пройти историю","online-stories",storyHome),
-    UIColumn(()=>[action(infoCard("Подключение ИИ",caption(paired.value)),"open-connection",openConnection)]),
-    caption("Сначала ты увидишь, какие данные получит ИИ. Обычные вопросы доступны и без подключения."),
-  ).style({ gap: 14 })).onOpen(() => { paired.value = connectionLabel() }), transition)
+    action("Мои разговоры","talk-list",openTalks),
+    UIColumn(()=>[action(infoCard("Подключение ИИ",caption(paired.value)),"open-connection",openConnection)])],
+    false,{hasDraft:()=>!!draft.trim(),beforeHome:f.leave,onBack:()=>{f.leave();if(draft.trim())confirmDraftExit("Выйти без текста","discard-talk",()=>Router.pop(-2,transition));else popScreen()}},
+    ()=>{paired.value=connectionLabel();rev.value++;f.restore()})
 }
 
+function evidence(item:Insight){
+  const revision=signal(0),msg=signal("")
+  openPage("evidence",[heading("Почему такой вывод?"),UIColumn(()=>{
+    void revision.value
+    const cfg=config(),p=currentPortrait()
+    const proof=new Set(item.evidenceIds)
+    const rows=p.ordered.filter(e=>proof.has(e.id))
+    if(rows.length!==item.sampleSize)return [caption("Набор ответов изменился. Вернись в профиль, чтобы увидеть новый вывод.")]
+    function vote(yes:boolean){
+      const omit=(list:string[])=>list.filter(id=>id!==item.id)
+      const ok=changeSettings({yes:[...omit(cfg.yes),...(yes?[item.id]:[])],no:[...omit(cfg.no),...(yes?[]:[item.id])]})
+      msg.value=ok?yes?"Учтём этот вывод при подборе.":"Скрыли вывод. Фактические счётчики не изменились.":caution
+      revision.value++
+    }
+    return [body(item.description),caption(item.level+" · ответов "+item.sampleSize+"\n"+item.period.map(t=>displayDate(t)).join(" — ")),
+      caption("Здесь видны решения в конкретных ситуациях. Они не объясняют мотив. Для сравнения принципов учитывается последнее решение по каждому вопросу."),
+      action("Это похоже на меня","evidence-yes",()=>vote(true)),action("Я не согласен","evidence-no",()=>vote(false)),
+      ...(msg.value?[caption(msg.value)]:[]),...rows.flatMap((e,i)=>{
+        const d=resolveDilemma(e.dilemmaId,e.generatedDilemma)
+        return [action(infoCard(d.title,completionTime(e.completedAt),body(positionText(d,e.finalPosition))),"evidence-row-"+i,()=>openPassageRecord(e.id,()=>{})),
+          action("Не учитывать этот ответ","exclude-"+i,()=>{if(!changeSettings({excluded:toggle(cfg.excluded,e.id)}))msg.value=caution;revision.value++})]
+      })]
+  }).style({gap:12})],false,{},()=>revision.value++)
+}
+function profileContent(){
+  const cfg=config(),p=currentPortrait()
+  if(!cfg.enabled)return [caption("Персональные наблюдения отключены."),action("Мои данные","mirror-data",()=>myData())]
+  const top=p.insights[0]
+  if(!top&&!cfg.notes.length)return []
+  function card(i:Insight,n:number){
+    return stack(section(i.title),body(i.description),action("Почему такой вывод?","evidence-"+n,()=>evidence(i)))
+  }
+  return [section("Что я замечаю в своих ответах"),...(top?[card(top,0)]:[]),
+    ...cfg.notes.flatMap((text,i)=>[textBlock("Моя мысль",text),action("Убрать мысль","note-remove-"+i,()=>{
+      if(changeSettings({notes:cfg.notes.filter((_,k)=>k!==i)}))openMirror(true)
+    })]),...["Как я принимаю решения","Что изменилось","Мои темы"].flatMap((title,group)=>{
+      const list=p.insights.slice(1).filter(i=>(i.type==="topic"?2:["revision","trend"].includes(i.type)?1:0)===group)
+      return list.length?[...(list[0].title===title?[]:[section(title)]),...list.map(i=>card(i,p.insights.indexOf(i)))]:[]
+    }),action("Настроить профиль","mirror-data",()=>myData())]
+}
+type Attempt=CompletedPassage|ClassicAnswer
+function argument(e:Attempt){
+  if("answer" in e)return e.answer+(e.addition?"\nДополнение\n"+e.addition:"")
+  const d=resolveDilemma(e.dilemmaId,e.generatedDilemma)
+  return "Исходная позиция · "+positionText(d,e.initialPosition)+"\n"+e.reasoning+"\nИтог · "+positionText(d,e.finalPosition)
+}
+const comparisonKey="paradox.comparisons.v1"
+function comparisons(){
+  try{return JSON.parse(localStorage.getItem(comparisonKey)||"[]") as {ids:string[];text:string}[]}catch{return []}
+}
+function dropComparison(id:string){
+  try{localStorage.setItem(comparisonKey,JSON.stringify(comparisons().filter(x=>!x.ids.includes(id))))}catch{}
+}
+function comparePair(q:TimelineQuestion,one:Attempt,two:Attempt){
+  const pair=chronologicalAttempts([one,two]),ids=pair.map(x=>x.id)
+  const cached=comparisons().find(x=>x.ids.join()===ids.join())
+  const result=signal(cached?.text||""),warning=signal(""),waiting=signal(false)
+  let inactive=false
+  const memory=JSON.stringify(pair.map(e=>({date:date(e.completedAt).format("D MMMM YYYY, HH:mm","ru"),argument:argument(e)})))
+  function cache(){
+    try{
+      const data=JSON.stringify([{ids,text:result.value},...comparisons().filter(x=>x.ids.join()!==ids.join())].slice(0,100))
+      localStorage.setItem(comparisonKey,data)
+      warning.value=localStorage.getItem(comparisonKey)===data?"":caution
+    }catch{warning.value=caution}
+  }
+  async function send(){
+    if(waiting.value)return
+    if(memory.length>7000){warning.value="Эта пара слишком длинная для ИИ. Полные тексты доступны выше.";return}
+    waiting.value=true
+    const r=await requestArgumentReview({mode:"compare",memory,question:q.item.question,messages:[{role:"user",text:"Сравни мои аргументы."}]},()=>inactive)
+    if(inactive)return
+    if(r.kind==="success"){result.value=r.reply.text;cache()}
+    else warning.value=errorText(r.kind)
+    waiting.value=false
+  }
+  openPage("comparison",[heading(q.item.title),body(q.item.question),
+    ...pair.map(e=>textBlock(date(e.completedAt).format("D MMMM YYYY, HH:mm","ru"),argument(e))),
+    UIColumn(()=>[...(warning.value?[caption(warning.value)]:[]),...(result.value?[textBlock("Разбор ИИ",result.value),
+      ...(warning.value?[action("Повторить сохранение","compare-retry",cache)]:[])]:waiting.value?[caption("Сравниваем доводы…")]:
+      [caption("Получатель · "+(provider()||"выбранный сервер")+". Отправим вопрос и только два показанных ответа с датами."),
+       action("Сравнить мои аргументы с ИИ","compare-ai",send,true),action("Подключение ИИ","compare-connect",openConnection)])]).style({gap:12})],
+    false,{onBack:()=>{inactive=true;popScreen()},beforeHome:()=>{inactive=true}})
+}
+function choosePair(q:TimelineQuestion,rows:Attempt[]){
+  const first=signal(-1)
+  openPage("choose-pair",[heading("Сравнить ответы"),UIColumn(()=>[caption(first.value===-1?"Выбери первый ответ.":"Теперь выбери второй ответ."),
+    ...rows.map((e,i)=>action(infoCard("Попытка "+(i+1),completionTime(e.completedAt),caption(reasoningPreview("answer" in e?e.answer:e.reasoning))),"pair-"+i,()=>{
+      if(first.value===i)first.value=-1
+      else if(first.value===-1)first.value=i
+      else comparePair(q,rows[first.value],e)
+    },first.value===i))]).style({gap:12})])
+}
+
+function myData(replace=false,notice=""){
+  const cfg=config(),msg=signal(notice),busy=signal(false)
+  const rows=personalityMemory.getAll()
+  function update(patch:Partial<Settings>){
+    if(changeSettings(patch)){
+      if("enabled" in patch||"home" in patch||"reset" in patch||"excluded" in patch)featured.value=pickHome()
+      myData(true)
+    }else msg.value=caution
+  }
+  const option=(k:"enabled"|"home"|"share"|"stories",label:string)=>action(label+" · "+(cfg[k]?"да":"нет"),"data-"+k,()=>update({[k]:!cfg[k]}))
+  let size="Не удалось проверить сохранённые данные."
+  try{size="Объём данных для копии · "+Math.ceil(bytes(JSON.stringify(snapshot(localStorage)))/1024)+" КБ"}catch{}
+  let active=true
+  async function file(mode:string,raw="",status=msg){
+    if(busy.value)return
+    if(typeof Service==="undefined"||!Service.isSupported("paradox.files")){status.value="Выбор файла доступен в Android-приложении.";return}
+    busy.value=true
+    status.value="Подготовка файла…"
+    const service=Service("paradox.files")
+    try{
+      if(stories.warning()||[personalityMemory,classicMemory,generatedLibrary].some(x=>x.persistence==="session-only")||chats.all().some(c=>chats.dirty(c.id))){
+        status.value="Сначала заверши сохранение записей и проверь доступность памяти.";return
+      }
+      const payload=mode==="save"?JSON.stringify(snapshot(localStorage)):raw
+      if(bytes(payload)>8388608){status.value="Копия больше 8 МБ. Экспортируй выбранные записи.";return}
+      const result=await service.call(mode,payload)
+      if(!active)return
+      if(result==="legacy"){status.value="Для зашифрованной копии нужен Android 8 или новее.";return}
+      if(result==="cancel"){status.value="Выбор файла отменён.";return}
+      if(result==="ok"){status.value="Файл записан.";return}
+      if(mode!=="load"||result==="error")throw Error()
+      const plan=prepareImport(localStorage,result)
+      status.value=""
+      const error=signal("")
+      openPage("restore",[heading("Восстановить данные?"),body("Новых записей · "+plan.added+"\nСовпадений · "+plan.duplicates),
+        caption("Для совпадающих записей оставим эту версию с телефона. Настройки чтения из копии заменят текущие. Передача наблюдений в чат будет отключена. Подключение ИИ останется прежним."),
+        UIColumn(()=>error.value?[caption(error.value)]:[]),action("Объединить","merge",()=>{
+          try{
+            plan.apply()
+            personalityMemory.reload();classicMemory.reload();generatedLibrary.reload();stories.reload()
+            prefs=readPreferences(localStorage);setPalette();featured.value=pickHome()
+            goHome()
+          }catch{error.value="Не удалось восстановить данные. Проверь свободное место и файл."}
+        },true),action("Отмена","cancel-restore",popScreen)])
+    }catch{status.value=mode==="load"?"Проверь пароль, размер и целостность копии.":"Не удалось создать файл. Проверь данные и свободное место."}
+    finally{busy.value=false;service.close()}
+  }
+  function chooseExport(){
+    const chosen=signal<number[]>([]),status=signal("")
+    const choices=[...rows.map(e=>({title:resolveDilemma(e.dilemmaId,e.generatedDilemma).title,date:e.completedAt,text:argument(e)+(e.otherSideArgument?"\nДругая сторона\n"+e.otherSideArgument:"")})),
+      ...classicMemory.getAll().map(e=>({title:classicExperiments.find(c=>c.id===e.experimentId).title,date:e.completedAt,text:argument(e)}))]
+    openPage("export",[heading("Экспорт размышлений"),caption("Обычный текст без пароля. Выбери безопасную папку на телефоне."),
+      UIColumn(()=>[...(status.value?[caption(status.value)]:[]),...(chosen.value.length?[action("Записать в TXT","export-file",()=>file("export",chosen.value.map(i=>{const x=choices[i];return x.title+"\n"+x.date+"\n"+x.text}).join("\n\n"),status),true)]:[caption("Выбери записи из списка.")]),
+        ...choices.map((x,i)=>action(x.title+" · "+displayDate(x.date),"export-"+i,()=>chosen.value=chosen.value.includes(i)?chosen.value.filter(v=>v!==i):[...chosen.value,i],chosen.value.includes(i))) ]).style({gap:10})])
+  }
+  openPage("my-data",[heading("Мои данные"),caption(size),section("Мой профиль"),
+    option("enabled","Учитывать мои ответы при подборе вопросов"),
+    option("home","Показывать личные рекомендации на главной"),
+    option("share","Использовать мои наблюдения в разговорах"),
+    caption("В чате ты увидишь текст и сам решишь, прикладывать ли его к сообщению."),
+    option("stories","Учитывать выбранные истории"),
+    ...(cfg.stories?stories.all().filter(s=>s.final&&s.root===s.id).map((s,i)=>action(storyTitle(s),"include-story-"+i,()=>update({selected:toggle(cfg.selected,s.id)}),cfg.selected.includes(s.id))):[]),
+    ...rows.filter(e=>cfg.excluded.includes(e.id)).map((e,i)=>action("Снова учитывать · "+resolveDilemma(e.dilemmaId,e.generatedDilemma).title+" · "+displayDate(e.completedAt),"restore-"+i,()=>update({excluded:toggle(cfg.excluded,e.id)}))),
+    ...(cfg.no.length?[action("Вернуть скрытые выводы","unhide",()=>update({no:[]}))]:[]),
+    deleteAction("Удалить персональные наблюдения","forget-insights",()=>openPage("forget-profile",[heading("Начать профиль заново?"),body("Мысли и оценки выводов будут удалены. Новые наблюдения будут учитывать только будущие решения. Ответы останутся в истории."),
+      action("Отмена","keep-profile",popScreen),deleteAction("Удалить наблюдения","forget-confirm",()=>{popScreen();update({...defaults,enabled:cfg.enabled,home:cfg.home,reset:nowIso()})})])),
+    section("Копия и перенос"),caption("Выбери папку на устройстве. Зашифрованная копия до 8 МБ включает ответы, истории, беседы, сохранённые вопросы и настройки. Ключи доступа остаются на телефоне."),
+    UIColumn(()=>msg.value?[caption(msg.value)]:[]),
+    action("Создать резервную копию","backup-save",()=>file("save"),true),
+    action("Восстановить из копии","backup-load",()=>file("load")),
+    action("Экспорт выбранных размышлений","backup-export",chooseExport)],replace,{onBack:()=>{active=false;popScreen()},beforeHome:()=>{active=false}})
+}
 
 function openSettings(replace=false,warning=""){
   function apply(change:Partial<Preferences>){
@@ -2031,6 +2365,7 @@ function openSettings(replace=false,warning=""){
     section("Искусственный интеллект"),
     action(infoCard("Подключение ИИ",caption(connectionLabel())),"settings-ai",openConnection),
     section("Конфиденциальность"),
+    action("Мои данные","my-data",()=>myData()),
     action("Мои данные и согласие","privacy",openPrivacy),
     section("О приложении"),
     action("Как пользоваться PARADOX","help",()=>Router.push(page("help",UIColumn(
@@ -2039,7 +2374,7 @@ function openSettings(replace=false,warning=""){
       textBlock("Пройди историю","Выбирай действия героя. Следующая глава покажет, что изменилось. Для новых глав нужен ИИ."),
       textBlock("Вернись к записям","Во вкладке «История» ты найдёшь ответы и пройденные сюжеты. «Обо мне» показывает, как менялись твои решения.")
     ).style({gap:18})),transition)),
-    caption("PARADOX · Версия 1.6.2")
+    caption("PARADOX · Версия 1.6.3")
   ).style({gap:12}))
   if(replace)Router.replace(screen,transition)
   else Router.push(screen,transition)
@@ -2059,39 +2394,45 @@ function openPrivacy(){
 }
 
 function openJournal(replace=false){
-  const revision=signal(0),query=signal(""),filter=signal(0),notice=signal("")
+  const revision=signal(0),query=signal(""),filter=signal(0),notice=signal(""),limit=signal(40)
+  let indexed=-1,cache:any[]=[]
   const search=UIInput().named("journal-search").style({placeholder:"Найти запись",placeholderColor:mutedColor,color:primaryText,
     fontSize:sp(18),minHeight:54,px:14,py:12,bgColor:surfaceColor,borderRadius:14,borderWidth:1,borderColor:lineColor,keyboardShrink:true})
   const clean=(v:string)=>v.trim().toLowerCase().replace(/ё/g,"е")
-  search.onChange(v=>query.value=clean(v))
+  search.onChange(v=>{limit.value=40;query.value=clean(v)})
   function rows(){
     void revision.value
     const changed=(msg:string)=>{notice.value=msg}
-    const items:{group:number;id:string;title:string;at:string;kind:string;detail:string;tap:()=>void}[]=[]
+    const items:{group:number;id:string;title:string;at:string;kind:string;detail:string;keywords?:string;tap:()=>void}[]=[]
+    if(indexed!==revision.value){
     for(const entry of personalityMemory.getAll()){
       const d=resolveDilemma(entry.dilemmaId,entry.generatedDilemma)
       if(d)items.push({group:1,id:"question-"+entry.id,title:d.title,at:entry.completedAt,kind:"Ответ · "+positionLabel(entry.finalPosition),
-        detail:entry.reasoning,tap:()=>openPassageRecord(entry.id,changed)})
+        keywords:d.question+" "+(entry.otherSideArgument||""),detail:entry.reasoning,tap:()=>openPassageRecord(entry.id,changed)})
     }
     for(const entry of classicMemory.getAll()){
       const c=classicExperiments.find(c=>c.id===entry.experimentId)
       if(c)items.push({group:1,id:"classic-"+entry.id,title:c.title,at:entry.completedAt,kind:"Свободный ответ",
-        detail:entry.answer,tap:()=>openClassicRecord(entry.id,changed)})
+        keywords:c.question+" "+(entry.addition||""),detail:entry.answer,tap:()=>openClassicRecord(entry.id,changed)})
     }
     for(const s of stories.all())items.push({group:2,id:"story-"+s.id,title:storyTitle(s),at:s.updated,kind:storyLabel(s),
-      detail:s.final?"История завершена":"Продолжить · "+s.decisions.length+" из "+s.length,tap:()=>storyDetail(s.id)})
+      keywords:JSON.stringify([s.chapters,s.decisions,s.turns,s.final]),detail:s.final?"История завершена":"Продолжить · "+s.decisions.length+" из "+s.length,tap:()=>storyDetail(s.id)})
     for(const d of generatedLibrary.getAll())items.push({group:3,id:"saved-"+d.id,title:d.title,at:d.createdAt,
       kind:"Сохранённый вопрос",detail:d.question,tap:()=>openGeneratedLibrary(d)})
-    const selected=items.filter(x=>(!filter.value||x.group===filter.value)&&clean(x.title+" "+x.detail+" "+x.kind).includes(query.value))
+    for(const c of chats.all())items.push({group:4,id:"talk-"+c.id,title:c.title,at:c.updated,kind:"Разговор",detail:c.draft||c.turns.slice(-1)[0]?.question||"",keywords:c.turns.map(t=>t.question+" "+t.reply).join(" "),tap:()=>openTalk(c)})
+    cache=items.map(x=>({...x,index:clean(x.title+" "+x.detail+" "+x.kind+" "+(x.keywords||""))}))
+    indexed=revision.value
+    }
+    const selected=cache.filter(x=>(!filter.value||x.group===filter.value)&&x.index.includes(query.value))
       .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
-    return selected.length?selected.map(x=>action(UIColumn(caption(displayDate(x.at)+" · "+x.kind).style({color:warm,fontWeight:600}),
-      section(x.title),caption(reasoningPreview(x.detail))).style({gap:6}),"journal-"+x.id,x.tap)):
+    return selected.length?[...selected.slice(0,limit.value).map(x=>action(UIColumn(caption(displayDate(x.at)+" · "+x.kind).style({color:warm,fontWeight:600}),
+      section(x.title),caption(reasoningPreview(x.detail))).style({gap:6}),"journal-"+x.id,x.tap)),...(selected.length>limit.value?[action("Показать ещё","more-results",()=>limit.value+=40)]:[])]:
       [caption(query.value?"Ничего не нашлось. Попробуй другое слово.":"Здесь появятся твои записи."),
       ...(query.value?[action("Очистить поиск","journal-clear",()=>{search.value="";query.value="";search.blur()})]:
         [action(filter.value===2?"Пройти историю":"Выбрать вопрос","journal-begin",filter.value===2?storyHome:openOffline,true)])]
   }
   const screen=page("journal",UIColumn(heading("История"),search,
-    UIRow(...["Все","Вопросы","Истории","Сохранённое"].map((label,i)=>{
+    UIRow(...["Все","Вопросы","Истории","Сохранённое","Разговоры"].map((label,i)=>{
       const active=()=>filter.value===i
       return action(UIColumn(wrappedText(label).style({fontSize:sp(18),fontWeight:600,
         color:()=>active()?onAccent:primaryText})),"filter-"+i,()=>filter.value=i)
@@ -2100,7 +2441,7 @@ function openJournal(replace=false){
           borderColor:()=>active()?primaryText:lineColor,$pressed:{opacity:0.72}})
     })).style({flexWrap:"wrap",gap:8}),
     UIColumn(()=>notice.value?[caption(notice.value)]:[]),
-    UIColumn(rows).style({gap:12}),action("Как менялось моё мнение","journal-changes",openAnswerChanges)
+    action("Мои разговоры","journal-talks",openTalks),UIColumn(rows).style({gap:12}),action("Как менялось моё мнение","journal-changes",openAnswerChanges)
   ).style({gap:12}),{tab:1}).onOpen(()=>revision.value++)
   if(replace)Router.replace(screen,transition)
   else Router.push(screen,transition)
@@ -2144,16 +2485,19 @@ function artwork(book=false){
   return UIImage(book?asset("./assets/story.svg"):asset("./assets/fork.svg"))
     .style({width:"100%",aspectRatio:book?2.45:3.05,objectFit:"cover",borderRadius:16})
 }
-function nextFeatured(previous=""){
-  const recent=new Set(newestPassages(personalityMemory.getAll()).slice(0,6).map(p=>p.dilemmaId))
-  const options=dilemmas.filter(d=>d.id!==previous&&!recent.has(d.id))
-  return options[Math.floor(Math.random()*options.length)]||pickDifferentDilemma(Math.random(),previous)
+function pickHome(previous=""){
+  const cfg=config()
+  const item=recommend(personalityMemory.getAll(),cfg,previous,Math.random,Date.now(),stories.all())
+  if(cfg.enabled&&cfg.home)changeSettings({seen:[...cfg.seen,item.d.id].slice(-8)})
+  return item
 }
-const featured=signal(nextFeatured())
+const featured=signal(pickHome())
 const homeRevision=signal(0)
 function homeContent(){
   void homeRevision.value
-  const story=stories.all().find(row=>!row.final)
+  const cfg=config(),personal=cfg.enabled&&cfg.home
+  const story=personal?stories.all().find(row=>!row.final&&!cfg.later.includes(row.id)):undefined
+  const resume=personal&&provider()?chats.resume(cfg.later):undefined
   const compact=device.height>0&&device.height<600
   return [
     UIRow(wrappedText("PARADOX").style({fontSize:21,fontWeight:700,color:accentText,letterSpacing:2,alignSelf:"center"}),
@@ -2164,18 +2508,24 @@ function homeContent(){
     UIColumn(
       ...(!compact?[artwork()]:[]),
       UIColumn(()=> {
-        const d=featured.value
-        return [caption("Вопрос для тебя  ·  "+categoryTitles[d.category]).style({color:warm,fontWeight:700}),
-          heading(d.title).style({fontSize:Math.min(sp(compact?25:29),Math.floor(device.width/8)),lineHeight:Math.min(sp(compact?31:35),Math.floor(device.width/6))}).named("featured-title"),
-          action("Начать размышление","featured-start",()=>startDilemma(d,{kind:"featured"}),true),
-          action("Другой вопрос","featured-change",()=>featured.value=nextFeatured(d.id)).style({minHeight:48,borderWidth:0,bgColor:softAccent,py:9})]
+        const {d,prior,reason}=featured.value
+        return [caption((prior?"Что ты думаешь сейчас?": "Вопрос для тебя")+(sp(18)>22?"":"  ·  "+categoryTitles[d.category])).style({color:warm,fontWeight:700}),
+          heading(d.title).style({fontSize:Math.min(sp(compact?25:29),Math.floor(Math.max(320,device.width||360)/8)),lineHeight:Math.min(sp(compact?31:35),Math.floor(Math.max(320,device.width||360)/6))}).named("featured-title"),
+          action(prior?"Ответить снова":"Начать размышление","featured-start",()=>startDilemma(d,{kind:"featured",prior}),true),
+          UIRow(action("Другой вопрос","featured-change",()=>featured.value=pickHome(d.id)).style({flexGrow:1,flexBase:sp(18)>22?undefined:0,minHeight:48,borderWidth:0,bgColor:softAccent,px:4,py:7}),
+          action("Почему этот вопрос?","featured-why",()=>openPage("why",[heading("Почему этот вопрос?"),body(reason),action("Не предлагать сейчас","later",()=>{
+            if(personal)changeSettings({later:[...config().later,d.id].slice(-12)})
+            featured.value=pickHome(d.id);popScreen()
+          }),...(prior?[action("Открыть прошлый ответ","see-prior",()=>openPassageRecord(prior.id,()=>{}))]:[])] )).style({flexGrow:1,flexBase:sp(18)>22?undefined:0,minHeight:48,px:4,py:6,borderWidth:0})).style({gap:6,flexDirection:sp(18)>22?"column":"row"})]
       }).style({gap:compact?7:11,px:14,pb:14,pt:compact?12:14})
     ).style({bgColor:surfaceColor,borderRadius:20}),
-    ...(story?[action(infoCard("Продолжить историю",caption(storyTitle(story)+" · "+story.decisions.length+" из "+story.length)), "home-resume",()=>readStory(story.id)).style({bgColor:softAccent})]:[]),
+    ...(resume?[action("Продолжить разговор","home-talk",()=>openTalk(resume))]:[]),
+    ...(story?[action(infoCard("Продолжить историю",caption("Пройдено глав · "+story.decisions.length+" из "+story.length)), "home-resume",()=>readStory(story.id)).style({bgColor:softAccent})]:[]),
+    ...(resume||story?[action("Не предлагать сейчас","hide-resume",()=>{changeSettings({later:[...config().later,resume?.id,story?.id].filter(Boolean).slice(-12)});homeRevision.value++})]:[]),
     UIColumn(
       menuRow(UIImage(assetIcon("lucide:book-open")),"Выбрать вопрос","Найди интересную тему","open-offline",openOffline),
       menuRow(UIImage(assetIcon("lucide:signpost")),"Пройти историю","Твои решения меняют события","home-stories",storyHome),
-      menuRow(UIImage(assetIcon("lucide:messages-square")),"Обсудить с ИИ","Создай вопрос или выбери готовый","open-online",openOnline)
+      menuRow(UIImage(assetIcon("lucide:messages-square")),"Обсудить с ИИ","Начни разговор или создай вопрос","open-online",openOnline)
     ).style({gap:3})
   ]
 }
