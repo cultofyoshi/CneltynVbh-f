@@ -1,0 +1,14 @@
+title = "PARADOX"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "paradox-pairing"
+description = "Local pairing material"
+regex = '''px(?:1-[a-z0-9-]{1,63}\.[a-f0-9]{48}|2-[a-z0-9-]{1,63}\.[A-Za-z0-9+/]{102}==)'''
+
+[[rules]]
+id = "paradox-invite"
+description = "Device invitation"
+regex = '''(?i)(?:Invite\s+[a-f0-9]{32}|(?:trycloudflare\.com/join#|paradoxai://join/[a-z0-9-]{1,63}/)[a-f0-9]{64})'''

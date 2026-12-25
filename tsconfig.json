@@ -20,6 +20,6 @@
     "**/*.js"
   ],
   "exclude": [
-    "node_modules", "cloud"
+    "node_modules", "cloud", "tooling"
   ]
 }

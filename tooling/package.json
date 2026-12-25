@@ -1,0 +1,13 @@
+{
+  "name": "paradox-ci",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "lecodes-cli": "2.0.3",
+    "lecodes-headless": "2.0.3",
+    "lecodes-renderer": "1.2.0",
+    "lecodes-sdk": "2.0.3",
+    "typescript": "5.9.3"
+  }
+}
