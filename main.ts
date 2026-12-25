@@ -12,7 +12,7 @@ import { newRequestId, cloudActive, selectProvider, cloudStatus, hasCloudAccess,
 import { showMobileCode, redeemCode, pairedServer, connectServer, forgetPairing, openPairingPage, requestPairing, parseInvitation, acceptInvitation, makeInvitation } from "./src/connection"
 import { checkConnection, isUsbReviewSelected, usbReviewAvailable, useUsbReview } from "./src/connection"
 import { chronologicalAttempts, groupAnswerHistory, positionComparison } from "./src/answerHistory"
-import { classicMemory, generatedLibrary, personalityMemory, recentGenerated } from "./src/personalityMemoryRuntime"
+import { classicMemory, generatedLibrary, personalityMemory } from "./src/personalityMemoryRuntime"
 import { generateDilemma, personalizationSummary, type GenerationRequest, type GenerationResult } from "./src/dilemmaGeneration"
 import { isGeneratedDilemma, resolveDilemma, type GeneratedDilemma, type GenerationDepth } from "./src/generatedDilemmas"
 import { hasRevisedPosition, type CompletedPassage } from "./src/personalityMemory"
@@ -131,6 +131,7 @@ type PageOptions = {
   onBack?: () => void
   hasDraft?: () => boolean
   beforeHome?: () => void
+  discardHome?: () => void
   showNavigation?: boolean
 }
 
@@ -151,6 +152,18 @@ function popScreen() {
   Router.pop(-1, transition)
 }
 
+const sensitivePages=new WeakSet<object>()
+async function securityControl(command:"open"|"sensitive",value?:boolean) {
+  if(typeof Service==="undefined"||!Service.isSupported("paradox.security"))return false
+  const service=Service("paradox.security")
+  try {
+    if(command==="open") await service.call("open")
+    else await service.call("sensitive",value)
+    return true
+  } catch {return false}
+  finally {service.close()}
+}
+
 function page(name: string, content: ReturnType<typeof UIColumn>, options: PageOptions = {}) {
   const onBack = options.onBack ?? popScreen
   const footer = options.footer ? [options.footer] : []
@@ -161,7 +174,7 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
       navigationButton("На главную", UIImage(assetIcon("lucide:house", { color: "#18584C" })), "back-home", () => {
         options.beforeHome?.()
         if (options.hasDraft?.()) confirmDraftExit(
-          "Выйти на главную", "discard-and-go-home", goHome)
+          "Выйти на главную", "discard-and-go-home", ()=>{options.discardHome?.();goHome()})
         else goHome()
       })
     ).style({ justifyContent: "space-between", alignItems: "stretch", width: "100%", maxWidth: 660, alignSelf: "center", gap: 8 })
@@ -169,7 +182,7 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
       .style({ flexShrink: 0, px: gutter, pt: 8, pb: 6, bgColor: pageColor, borderTopWidth: 1, borderTopColor: lineColor })
       .named("home-shortcut-footer"))
   }
-  return UIScreen(
+  const screen=UIScreen(
     UIScrollable(content.style({ width: "100%", maxWidth: 660, alignSelf: "center", minWidth: 0 })).style({ flexGrow: 1, flexShrink: 1,
       alignSelf: "stretch", minWidth: 0, minHeight: 0,
       px: gutter, pt: 23, pb: 22 }).named("page-scroll"),
@@ -177,6 +190,8 @@ function page(name: string, content: ReturnType<typeof UIColumn>, options: PageO
   ).style({ bgColor: pageColor, justifyContent: "flex-start",
     pt: "comfort-top", pb: "comfort-bottom",
     pl: "safe-left", pr: "safe-right" }).named(name).onBack(onBack)
+  if(["invite","pair-request","connection","cloud"].includes(name))sensitivePages.add(screen)
+  return screen
 }
 
 function heading(text: string) {
@@ -682,7 +697,8 @@ function openPassageRecord(id: string, onRemoved: (message: string) => void,
     confirming.value = false
     const removal = personalityMemory.remove(id)
     dropComparison(id)
-    if(featured.value.prior?.id===id)featured.value=pickHome()
+    forgetReferences(id)
+    featured.value=pickHome()
     onRemoved(removal.persistence === "session-only"
       ? "Запись удалена в текущем сеансе и может вернуться после перезапуска."
       : "Запись удалена.")
@@ -1334,7 +1350,7 @@ function openCloud() {
   }
   Router.push(page("cloud",UIColumn(
     intro("Облачный ИИ",cloudPrivacy),
-    caption("Для создания дилеммы отправляются тема, глубина и недавние вопросы для исключения повторов. Сводка для персонализации — только с твоего согласия."),
+    caption("Для создания дилеммы отправляются тема и глубина. Сводка и недавние ИИ-вопросы передаются при выборе персонального подбора с твоего согласия."),
     UIColumn(()=>!consent.value ? [
       action("Продолжить","cloud-consent",()=>{consent.value=true},true),
       action("Отказаться","cloud-decline",popScreen)
@@ -1566,8 +1582,9 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
       animation = setTimeout(animate, 450)
     }
     if(!prefs.reduce)animate()
-    const candidates = [...recentGenerated.getAll(), ...generatedLibrary.getAll(),
-      ...personalityMemory.getAll().flatMap(entry => entry.generatedDilemma ? [entry.generatedDilemma] : [])]
+    // Include recent topics only after the explicit personalized-generation preview.
+    const candidates = options.mode==="personalized"&&config().enabled
+      ? currentPortrait().ordered.flatMap(entry=>entry.generatedDilemma?[entry.generatedDilemma]:[]) : []
     const unique = [...new Map(candidates.map(item => [item.id, item])).values()]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const result = await generateDilemma({ ...options, recentTopics: unique.slice(0, 10).map(item => ({
@@ -1589,9 +1606,7 @@ function openGenerationRequest(options: GenerationRequest, replace = false) {
           : "Мы предложили одну из тем, к которым ты обращался реже.")
         if (generationReasons.size > 20) generationReasons.delete([...generationReasons.keys()][0])
       }
-      recentGenerated.save(result.dilemma)
-      const recent = recentGenerated.getAll()
-      if (recent.length > 10) recentGenerated.remove(recent[0].id)
+      // Unsaved topics remain in this screen only.
       startDilemma(result.dilemma, { kind: "generated" }, true, () => openGenerationRequest(options, true))
     } else status.value = result.kind
   }
@@ -1640,7 +1655,7 @@ function openCreateDilemma(chooseTopic=false,seed="") {
   function personalized() {
     const summary = personalizationSummary(currentPortrait().ordered, personalTurn)
     Router.push(page("ai-personalization", UIColumn(
-      intro("Для меня", "Сервер получит сводку без текстов ответов: число прохождений и пересмотров, редко выбранные категории и повторяющиеся принципы. Недавние вопросы используются для проверки повторов."),
+      intro("Для меня", "Сервер получит сводку без текстов ответов: число прохождений и пересмотров, редко выбранные категории и повторяющиеся принципы. Для проверки повторов отправим также названия и вопросы до десяти учтённых ИИ-дилемм."),
       ...(summary.strategy ? [action("Разрешить и создать", "ai-consent", () => {
         openGenerationRequest({ mode: "personalized", difficulty: difficulty.value, personalization: summary }, true)
       }, true)] : [caption("Чтобы подобрать вопрос лично для тебя, ответь на три разные дилеммы.")]),
@@ -1777,7 +1792,9 @@ function storyDetail(id:string){
     const s=row.value
     storyScreen("delete",[intro("Удалить историю?",s.id===s.root?"Все другие варианты этой истории тоже будут удалены.":"Первый вариант останется."),
       action("Оставить","story-keep",popScreen),deleteAction("Удалить","story-confirm-delete",()=>{
+        const affected=stories.all().filter(x=>x.id===id||x.root===id)
         stories.remove(id)
+        for(const x of affected)if(!stories.get(x.id))forgetReferences(x.id)
         Router.pop(-2,transition)
       })])
   }
@@ -1866,8 +1883,10 @@ function storyChoice(id:string){
   const own=draftField("story-input","Что именно ты сделаешь? До 500 символов",s.draft.own,own=>update({own}))
   const why=draftField("story-reason","Можно оставить пустым · до 700 символов",s.draft.motive,motive=>update({motive}))
   function blur(){if(pick==="own")own.leave();why.leave()}
+  const recipient=provider()
   function confirm(){
     if(locked)return
+    if(provider()!==recipient){error.value="Получатель изменился. Открой выбор заново.";return}
     blur()
     if(pick==="own"&&!own.read("Опиши своё решение.",500))return
     if(s.draft.motive.length>700){error.value="Сократи аргумент до 700 символов.";return}
@@ -1882,7 +1901,7 @@ function storyChoice(id:string){
     ...(pick==="own"?[own.content]:[body(c[pick])]),
     textBlock("Почему ты так поступишь?","Объяснение можно пропустить. Оно может повлиять на следующую главу."),
     why.content,UIColumn(()=>error.value?[validationText(error.value)]:[]),
-    caption("Проверь выбор перед отправкой. Твоё решение и объяснение получит "+s.provider+"."),
+    caption("Проверь выбор перед отправкой. Твоё решение и объяснение получит "+(recipient||"выбранный сервис после подключения")+"."),
     action("Узнать последствия","story-confirm",confirm,true),
     action("Изменить решение","story-change",()=>{blur();popScreen()})
   ],false,{beforeHome:blur,onBack:()=>{blur();popScreen()}},()=>{own.restore();why.restore()})
@@ -1906,6 +1925,7 @@ function storyWaiting(id:string,replace:boolean,auto:boolean){
     if(waiting.value||closed)return
     const s=stories.get(id)
     if(s.final||s.decisions.length!==s.chapters.length)return
+    if(connected.value!==provider()){connected.value=provider();failure.value="Получатель изменился. Проверь подключение.";return}
     if(!provider()){failure.value="Сначала подключи ИИ.";return}
     const next:Story={...s,status:"pending",provider:provider()}
     if(!stories.save(next)){failure.value=stories.warning();return}
@@ -2038,6 +2058,12 @@ function changeSettings(change:Partial<Settings>){
     return localStorage.getItem(profileKey)===raw
   }catch{return false}
 }
+function forgetReferences(id:string){
+  const cfg=config()
+  const keep=(value:string)=>!value.includes(JSON.stringify(id))
+  changeSettings({excluded:cfg.excluded.filter(x=>x!==id),selected:cfg.selected.filter(x=>x!==id),
+    later:cfg.later.filter(x=>x!==id),yes:cfg.yes.filter(keep),no:cfg.no.filter(keep)})
+}
 function toggle(list:string[],id:string){return list.includes(id)?list.filter(x=>x!==id):[...list,id]}
 function errorText(k:string){
   return ({offline:"Нет сети. Подключись к интернету.",access:"Доступ истёк. Подключи ИИ заново.",limited:"Слишком много запросов. Попробуй позже.",daily:dailyReset(),
@@ -2065,21 +2091,30 @@ function remember(text:string){
       else if(note)warning.value=caution
     },true),action("Отмена","note-cancel",popScreen)])
 }
-function openTalk(initial:Chat,replace=false,auto=false){
+function openTalk(initial:Chat,replace=false,auto=false,ephemeral=false){
+  const dirty=()=>!ephemeral&&chats.dirty(c.id)
   let c={...initial},inactive=false,epoch=0
   const busy=signal(false),warning=signal(""),menu=signal(false),more=signal(4),attach=signal(false)
   const detail=signal("")
   function save(){
     c={...c,updated:nowIso()}
+    if(ephemeral)return true
     const ok=chats.save(c)
     warning.value=ok?"":caution
     return ok
   }
   const f=draftField("talk-input","Твой ответ",c.draft,v=>{if(c.draft!==v){c={...c,draft:v,requestId:undefined,closed:false};save()}})
   function leave(){inactive=true;epoch++;f.leave()}
-  function back(){
+  function finishPrivate(){
     leave()
-    if(chats.dirty(c.id))confirmDraftExit("Выйти без сохранения","talk-discard",()=>Router.pop(-2,transition))
+    f.clearIfUnchanged(c.draft)
+    c={...c,draft:"",summary:"",turns:[],title:"",requestId:undefined}
+    detail.value=""
+  }
+  function back(){
+    if(ephemeral){finishPrivate();popScreen();return}
+    leave()
+    if(dirty())confirmDraftExit("Выйти без сохранения","talk-discard",()=>{chats.discard(c.id);Router.pop(-2,transition)})
     else popScreen()
   }
   async function send(){
@@ -2087,7 +2122,7 @@ function openTalk(initial:Chat,replace=false,auto=false){
     if(c.turns.length>=150){warning.value="В этой беседе уже 150 ответов. Начни новый разговор.";return}
     const q=f.read("Напиши свою мысль.",3000)
     if(!q)return
-    const input=talkInput(c,attach.value?detail.value:"")
+    const input=talkInput(c,!ephemeral&&config().enabled&&config().share&&attach.value?detail.value:"")
     if(!c.requestId)c={...c,requestId:newRequestId()}
     input.requestId=c.requestId
     if(!save())return
@@ -2100,7 +2135,7 @@ function openTalk(initial:Chat,replace=false,auto=false){
     const turns=[...c.turns,{question:q,reply:res.reply.text}]
     c={...c,requestId:undefined,turns,summary:digest(turns),draft:c.draft===q?"":c.draft,closed:false}
     save()
-    openTalk(c,true)
+    openTalk(c,true,false,ephemeral)
   }
   function rename(){
     const t=draftField("rename-text","Название",c.title,()=>{})
@@ -2113,7 +2148,7 @@ function openTalk(initial:Chat,replace=false,auto=false){
     const err=signal("")
     openPage("delete-talk",[heading("Удалить разговор?"),caption("Все реплики и черновик исчезнут с этого устройства."),UIColumn(()=>err.value?[caption(err.value)]:[]),
       action("Отмена","talk-cancel",popScreen),deleteAction("Удалить","talk-delete-yes",()=>{
-        if(chats.remove(c.id))Router.pop(-2,transition)
+        if(chats.remove(c.id)){forgetReferences(c.id);Router.pop(-2,transition)}
         else err.value=caution
       })])
   }
@@ -2121,43 +2156,54 @@ function openTalk(initial:Chat,replace=false,auto=false){
   function refresh(){
     if(inactive)busy.value=false
     inactive=false;f.restore()
-    detail.value=config().share&&config().enabled?[...config().notes,...currentPortrait().insights.filter(x=>config().yes.includes(x.id)).map(x=>x.description)].slice(0,2).join("\n").slice(0,550):""
-    if(chats.dirty(c.id))warning.value=caution
+    detail.value=!ephemeral&&config().share&&config().enabled?[...config().notes,...currentPortrait().insights.filter(x=>config().yes.includes(x.id)).map(x=>x.description)].slice(0,2).join("\n").slice(0,550):""
+    if(dirty())warning.value=caution
   }
   openPage("talk",[UIColumn(()=>[heading(c.title),completionTime(c.updated)]),
     UIColumn(()=>[...(c.turns.length>more.value?[action("Показать предыдущие","talk-more",()=>more.value+=8)]:[]),
       ...c.turns.slice(-more.value).flatMap((t,i)=>[chatBubble("Ты",t.question),chatBubble("ИИ",t.reply,"talk-reply-"+i)])]).style({gap:12}),
-    f.content,caption("Сервер получит текущую реплику, тему, выдержки из этой беседы и последние сообщения."),
-    UIColumn(()=>busy.value?[caption("ИИ обдумывает ответ…"),action("Остановить","talk-stop",()=>{inactive=true;openTalk(c,true)})]:[
+    f.content,UIColumn(()=>[caption((ephemeral?"Приватный разговор. ":"")+(provider()||"Сервер")+" получит текущую реплику, тему, выдержки из этой беседы и последние сообщения.")]),
+    UIColumn(()=>busy.value?[caption("ИИ обдумывает ответ…"),action("Остановить","talk-stop",()=>{inactive=true;epoch++;openTalk(c,true,false,ephemeral)})]:[
       ...(warning.value?[validationText(warning.value)]:[]),
-      ...(chats.dirty(c.id)?[action("Повторить сохранение","talk-retry-save",()=>{if(save())openTalk(c,true)},true)]:[
+      ...(dirty()?[action("Повторить сохранение","talk-retry-save",()=>{if(save())openTalk(c,true)},true)]:[
         ...(detail.value?[caption("По желанию можно приложить только этот текст к следующей реплике.\n"+detail.value),action(attach.value?"Не прикладывать":"Приложить к сообщению","talk-share",()=>{attach.value=!attach.value;c={...c,requestId:undefined}})]:[]),
         action("Отправить","talk-send",send,true)]),
       action("Подсказки и действия","talk-menu",()=>menu.value=!menu.value),
       ...(menu.value?["Приведи пример","Возрази мне","Объясни проще","Подведи итог"].map((x,i)=>action(x,"talk-tool-"+i,()=>f.suggest(x))):[]),
-      ...(last?[action("Создать дилемму по теме","talk-create",()=>openCreateDilemma(true,c.turns[0].question.slice(0,200))),
+      ...(!ephemeral&&last?[action("Создать дилемму по теме","talk-create",()=>openCreateDilemma(true,c.turns[0].question.slice(0,200))),
         ...(config().enabled?[action("Сохранить мысль в профиле","talk-note",()=>remember(last.question))]:[])]:[]),
       action("Подключение ИИ","talk-connect",openConnection),
+      ...(ephemeral?[action("Завершить приватный разговор","talk-end",back)]:[
       action("Переименовать","talk-rename",rename),
       action("Завершить разговор","talk-end",()=>{f.leave();c={...c,closed:true};if(save())popScreen()}),
-      deleteAction("Удалить разговор","talk-delete",remove)
-    ]).style({gap:10})],replace,{beforeHome:leave,onBack:back,hasDraft:()=>chats.dirty(c.id)},refresh)
+      deleteAction("Удалить разговор","talk-delete",remove)])
+    ]).style({gap:10})],replace,{beforeHome:ephemeral?finishPrivate:leave,onBack:back,hasDraft:dirty,discardHome:()=>chats.discard(c.id)},refresh)
   if(auto)setTimeout(()=>{if(!inactive&&epoch===0)void send()},60)
 }
 function openOnline() {
   const paired=signal(connectionLabel()),rev=signal(0)
   let draft=""
   const f=draftField("thought","Напиши свою мысль или вопрос…","",v=>draft=v)
-  function start(){
+  function start(ephemeral=false){
     const text=f.read("Напиши хотя бы одну мысль.",3000)
     if(!text)return
     const c:Chat={id:newCompletionIdentity().id,title:text.trim().replace(/\s+/g," ").slice(0,68),updated:nowIso(),draft:text,summary:"",turns:[],closed:false}
-    openPage("talk-preview",[heading("Начать разговор?"),caption("Получатель · "+(provider()||"подключённый сервер")),
+    let confirmed=false
+    openPage("talk-preview",[heading(ephemeral?"Приватный разговор":"Начать разговор?"),
+      ...(ephemeral?[body("Этот разговор не будет добавлен в историю и не повлияет на твой профиль"),
+        caption("При выходе переписка исчезнет. Выбранный сервер всё равно получит текст и контекст этой беседы для обработки. Личную память не прикладываем.")]:[]),caption("Получатель · "+(provider()||"подключённый сервер")),
       body(text),caption("Отправим эту мысль. При продолжении — тему, краткие выдержки из этой беседы и последние реплики. Другие разговоры и история остаются на устройстве."),
-      action("Отправить и начать","talk-confirm",()=>{chats.save(c);f.clearIfUnchanged(text);openTalk(c,true,true)},true)])
+      action("Отправить и начать","talk-confirm",()=>{if(confirmed)return
+        confirmed=true
+        if(ephemeral)c.title="Приватный разговор"
+        else chats.save(c)
+        f.clearIfUnchanged(text)
+        openTalk(c,true,true,ephemeral)
+      },true)])
   }
   openPage("online",[heading("Обсудить с ИИ"),body("О чём ты сегодня задумался?"),f.content,
-    action("Начать разговор","talk-start",start,true),
+    action("Начать разговор","talk-start",()=>start(),true),
+    action("Приватный разговор","talk-private",()=>start(true)),
     UIColumn(()=>{void rev.value;const last=chats.resume();return last?[action("Продолжить разговор","talk-resume",()=>openTalk(last))]:[]}),
     UIColumn(()=>paired.value==="Нет подключения"?[caption("Чтобы получить ответ, сначала подключи ИИ."),action("Подключить ИИ","connect-now",openConnection)]:[]),
     section("Или выбери другой формат"),
@@ -2191,7 +2237,7 @@ function evidence(item:Insight){
       ...(msg.value?[caption(msg.value)]:[]),...rows.flatMap((e,i)=>{
         const d=resolveDilemma(e.dilemmaId,e.generatedDilemma)
         return [action(infoCard(d.title,completionTime(e.completedAt),body(positionText(d,e.finalPosition))),"evidence-row-"+i,()=>openPassageRecord(e.id,()=>{})),
-          action("Не учитывать этот ответ","exclude-"+i,()=>{if(!changeSettings({excluded:toggle(cfg.excluded,e.id)}))msg.value=caution;revision.value++})]
+          action("Не учитывать этот ответ","exclude-"+i,()=>{if(!changeSettings({excluded:toggle(cfg.excluded,e.id)}))msg.value=caution;else featured.value=pickHome();revision.value++})]
       })]
   }).style({gap:12})],false,{},()=>revision.value++)
 }
@@ -2269,6 +2315,7 @@ function myData(replace=false,notice=""){
   const cfg=config(),msg=signal(notice),busy=signal(false)
   const rows=personalityMemory.getAll()
   function update(patch:Partial<Settings>){
+    if(patch.enabled===false)patch.share=false
     if(changeSettings(patch)){
       if("enabled" in patch||"home" in patch||"reset" in patch||"excluded" in patch)featured.value=pickHome()
       myData(true)
@@ -2320,7 +2367,21 @@ function myData(replace=false,notice=""){
       UIColumn(()=>[...(status.value?[caption(status.value)]:[]),...(chosen.value.length?[action("Записать в TXT","export-file",()=>file("export",chosen.value.map(i=>{const x=choices[i];return x.title+"\n"+x.date+"\n"+x.text}).join("\n\n"),status),true)]:[caption("Выбери записи из списка.")]),
         ...choices.map((x,i)=>action(x.title+" · "+displayDate(x.date),"export-"+i,()=>chosen.value=chosen.value.includes(i)?chosen.value.filter(v=>v!==i):[...chosen.value,i],chosen.value.includes(i))) ]).style({gap:10})])
   }
-  openPage("my-data",[heading("Мои данные"),caption(size),section("Мой профиль"),
+  openPage("my-data",[heading("Конфиденциальность и защита"),
+    action("Блокировка и недавние приложения","app-security",async()=>{
+      if(!await securityControl("open"))msg.value="Системная защита доступна в Android-приложении 1.6.4."
+    }),
+    caption("Блокировка ограничивает доступ к экрану. Для защиты файла копии используется отдельный пароль."),
+    action("Скрывать личные мысли на главной · "+(hiddenHome()?"да":"нет"),"hide-home",()=>{
+      const next=hiddenHome()?"0":"1"
+      try{
+        localStorage.setItem(hideHomeKey,next)
+        if(localStorage.getItem(hideHomeKey)!==next)throw Error()
+        featured.value=pickHome()
+        myData(true)
+      }catch{msg.value=caution}
+    }),
+    section("Мой профиль"),
     option("enabled","Учитывать мои ответы при подборе вопросов"),
     option("home","Показывать личные рекомендации на главной"),
     option("share","Использовать мои наблюдения в разговорах"),
@@ -2331,7 +2392,7 @@ function myData(replace=false,notice=""){
     ...(cfg.no.length?[action("Вернуть скрытые выводы","unhide",()=>update({no:[]}))]:[]),
     deleteAction("Удалить персональные наблюдения","forget-insights",()=>openPage("forget-profile",[heading("Начать профиль заново?"),body("Мысли и оценки выводов будут удалены. Новые наблюдения будут учитывать только будущие решения. Ответы останутся в истории."),
       action("Отмена","keep-profile",popScreen),deleteAction("Удалить наблюдения","forget-confirm",()=>{popScreen();update({...defaults,enabled:cfg.enabled,home:cfg.home,reset:nowIso()})})])),
-    section("Копия и перенос"),caption("Выбери папку на устройстве. Зашифрованная копия до 8 МБ включает ответы, истории, беседы, сохранённые вопросы и настройки. Ключи доступа остаются на телефоне."),
+    section("Копия и перенос"),caption(size),caption("Выбери папку на устройстве. Зашифрованная копия до 8 МБ включает ответы, истории, беседы, сохранённые вопросы и настройки. Ключи доступа остаются на телефоне."),
     UIColumn(()=>msg.value?[caption(msg.value)]:[]),
     action("Создать резервную копию","backup-save",()=>file("save"),true),
     action("Восстановить из копии","backup-load",()=>file("load")),
@@ -2365,7 +2426,7 @@ function openSettings(replace=false,warning=""){
     section("Искусственный интеллект"),
     action(infoCard("Подключение ИИ",caption(connectionLabel())),"settings-ai",openConnection),
     section("Конфиденциальность"),
-    action("Мои данные","my-data",()=>myData()),
+    action("Конфиденциальность и защита","my-data",()=>myData()),
     action("Мои данные и согласие","privacy",openPrivacy),
     section("О приложении"),
     action("Как пользоваться PARADOX","help",()=>Router.push(page("help",UIColumn(
@@ -2374,7 +2435,7 @@ function openSettings(replace=false,warning=""){
       textBlock("Пройди историю","Выбирай действия героя. Следующая глава покажет, что изменилось. Для новых глав нужен ИИ."),
       textBlock("Вернись к записям","Во вкладке «История» ты найдёшь ответы и пройденные сюжеты. «Обо мне» показывает, как менялись твои решения.")
     ).style({gap:18})),transition)),
-    caption("PARADOX · Версия 1.6.3")
+    caption("PARADOX · Версия 1.6.4")
   ).style({gap:12}))
   if(replace)Router.replace(screen,transition)
   else Router.push(screen,transition)
@@ -2485,9 +2546,14 @@ function artwork(book=false){
   return UIImage(book?asset("./assets/story.svg"):asset("./assets/fork.svg"))
     .style({width:"100%",aspectRatio:book?2.45:3.05,objectFit:"cover",borderRadius:16})
 }
+const hideHomeKey="paradox.hideHome.v1"
+function hiddenHome(){
+  try{return localStorage.getItem(hideHomeKey)==="1"}catch{return true}
+}
 function pickHome(previous=""){
-  const cfg=config()
-  const item=recommend(personalityMemory.getAll(),cfg,previous,Math.random,Date.now(),stories.all())
+  const cfg=hiddenHome()?{...defaults,enabled:false,home:false}:config()
+  const useHistory=cfg.enabled&&cfg.home
+  const item=recommend(useHistory?personalityMemory.getAll():[],cfg,previous,Math.random,Date.now(),useHistory&&cfg.stories?stories.all():[])
   if(cfg.enabled&&cfg.home)changeSettings({seen:[...cfg.seen,item.d.id].slice(-8)})
   return item
 }
@@ -2495,7 +2561,7 @@ const featured=signal(pickHome())
 const homeRevision=signal(0)
 function homeContent(){
   void homeRevision.value
-  const cfg=config(),personal=cfg.enabled&&cfg.home
+  const cfg=config(),personal=!hiddenHome()&&cfg.enabled&&cfg.home
   const story=personal?stories.all().find(row=>!row.final&&!cfg.later.includes(row.id)):undefined
   const resume=personal&&provider()?chats.resume(cfg.later):undefined
   const compact=device.height>0&&device.height<600
@@ -2537,6 +2603,14 @@ const homeRoot=UIScreen(UIColumn(()=>{
   .named("home").onOpen(()=>{homeRoot.style.bgColor=pageColor;homeRevision.value++})
 Router.init(homeRoot)
 Router.addEventListener("change",stopReading)
+let protectedWindow=false
+Router.addEventListener("change",screen=>{
+  const next=sensitivePages.has(screen)
+  if(next!==protectedWindow){
+    protectedWindow=next
+    void securityControl("sensitive",next)
+  }
+})
 
 function openInvitation(value: string) {
   const invitation = parseInvitation(value)

@@ -13,4 +13,3 @@ const storage: MemoryStorage = {
 export const personalityMemory = createPersonalityMemory(storage)
 export const classicMemory = createClassicMemory(storage)
 export const generatedLibrary = createGeneratedLibrary(storage)
-export const recentGenerated = createGeneratedLibrary(storage, "paradox.ai.recent.v1")

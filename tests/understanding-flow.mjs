@@ -8,7 +8,7 @@ import {readingKey} from "../src/ui/theme.ts"
 
 const {createSession}=await import(pathToFileURL(resolve(process.argv[3])))
 const bundle=await readFile(process.argv[2],"utf8")
-const dir="docs/screenshots/understanding"
+const dir=process.env.PARADOX_REFRESH_GALLERY==="1"?"docs/screenshots/understanding":"dist/understanding"
 await mkdir(dir,{recursive:true})
 for(const [width,height] of [[320,480],[360,800],[390,844],[412,915]]){
  for(const size of [1,2]){
