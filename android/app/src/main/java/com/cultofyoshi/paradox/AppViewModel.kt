@@ -24,12 +24,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var screen = java.lang.ref.WeakReference<Activity>(null)
 
     init {
-        registerParadoxNetwork(engine, application)
+        val cloud = CloudAccess(application)
+        registerParadoxNetwork(engine, application, cloud)
+        engine.registerService("paradox.pairing") { _, _ ->
+            io.letary.lecodes.services.Services.Instance(onCall = { call ->
+                try {
+                    require(call.method == "seal")
+                    call.resolve(cloud.sealComputer(call.args.optString(0)))
+                } catch (_: Exception) { call.reject("unavailable") }
+            })
+        }
+        engine.registerService("paradox.security") { _, _ ->
+            io.letary.lecodes.services.Services.Instance(onCall = { call ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val activity = screen.get() as? MainActivity
+                    if (activity == null || activity.isFinishing || activity.isDestroyed) call.reject("unavailable")
+                    else when (call.method) {
+                        "open" -> if (activity.guard.open()) call.resolve(true) else call.reject("unavailable")
+                        "sensitive" -> { activity.guard.sensitive(call.args.optBoolean(0)); call.resolve(true) }
+                        else -> call.reject("invalid")
+                    }
+                }
+            })
+        }
         engine.registerService("paradox.files") { _, _ ->
             io.letary.lecodes.services.Services.Instance(onCall = { call ->
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     val activity=screen.get()
-                    if(activity==null)call.reject("unavailable")
+                    if(activity !is MainActivity || !activity.guard.available())call.reject("unavailable")
                     else backups.open(activity,call.method,call.args.optString(0)){call.resolve(it)}
                 }
             })
@@ -52,11 +74,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val code = call.args.optString(0)
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     val activity = screen.get()
-                    if (activity == null || activity.isFinishing || activity.isDestroyed || call.method !in listOf("open","invite","code")) {
+                    if (activity !is MainActivity || !activity.guard.available() || call.method !in listOf("open","invite","code")) {
                         call.reject("unavailable")
                     } else {
                         try {
-                            showConnectionPage(activity, code, call.method == "invite", call.method == "code",
+                            val displayed = if (call.method == "open" && code.startsWith("px2-")) cloud.openComputer(code) else code
+                            showConnectionPage(activity, displayed, call.method == "invite", call.method == "code",
                                 call.args.optString(1),call.args.optDouble(2,1.0))
                             call.resolve(true)
                         } catch (_: Exception) { call.reject("unavailable") }

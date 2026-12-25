@@ -14,17 +14,17 @@ import java.util.zip.GZIPOutputStream
 import java.util.concurrent.TimeUnit
 
 /** Only the authenticated PARADOX route, no redirects and no ambient credentials. */
-internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.content.Context) {
+internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.content.Context, cloud: CloudAccess) {
     // A pairing code can be copied to another phone. Scope model jobs to this runtime.
     val sessionId = java.util.UUID.randomUUID().toString()
     val handler = Handler(Looper.getMainLooper())
     val client = OkHttpClient.Builder()
         .protocols(listOf(Protocol.HTTP_1_1))
+        .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
-    val cloud = CloudAccess(context)
     val cloudClient = client.newBuilder().retryOnConnectionFailure(false)
         .readTimeout(55,TimeUnit.SECONDS).callTimeout(58,TimeUnit.SECONDS).build()
     // Use a fresh mobile connection for each story turn, independent of status polls.
@@ -38,7 +38,11 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
         Services.Instance(onCall = { call ->
             val args = call.args
             val url = args.optString(0)
-            val auth = args.optString(1)
+            val supplied = args.optString(1)
+            val auth = if (call.method == "send" && supplied.startsWith("Bearer px2-")) {
+                try { "Bearer " + cloud.openComputer(supplied.removePrefix("Bearer "), url).substringAfter('.') }
+                catch (_: Exception) { call.reject("unavailable"); return@Instance }
+            } else supplied
             val payload = args.optString(2, "")
             val isPair = pairing.matches(url) && payload == "{}" &&
                 when {
@@ -70,12 +74,11 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
                     if (path.endsWith("/cancel")) pending.remove(path.split("/")[3])?.cancel()
                     if (!get) {
                         val bytes = payload.toByteArray(Charsets.UTF_8)
+                        require(bytes.size <= 65536)
                         if ((path == "/v2/stories" || path == "/v2/argument-review") && bytes.size > 1024) {
                             // Keep the entire scene and dialogue while reducing mobile upload size.
-                            require(bytes.size <= 65536)
                             val buffer = ByteArrayOutputStream()
                             GZIPOutputStream(buffer).use { it.write(bytes) }
-                            if (BuildConfig.DEBUG) android.util.Log.d("StoryTransport", "Gzip bytes=" + buffer.size())
                             req.header("X-Paradox-Body", "gzip")
                             req.post(buffer.toByteArray().toRequestBody("application/octet-stream".toMediaType()))
                         } else {
@@ -111,7 +114,7 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
             } else if (call.method != "send" || (!isPair && ((!address.matches(url) && !generation.matches(url)) ||
                 !Regex("Bearer [a-f0-9]{48}").matches(auth) ||
                 isPost != payload.isNotEmpty() ||
-                payload.length > 65536))) {
+                payload.length > 65536 || payload.toByteArray().size > 65536))) {
                 call.reject("invalid")
             } else {
                 val req = Request.Builder().url(url)
@@ -123,11 +126,9 @@ internal fun registerParadoxNetwork(engine: LecodesEngine, context: android.cont
                 }
                 client.newCall(req.build()).enqueue(object : Callback {
                     override fun onFailure(c: Call, e: IOException) {
-                        if (BuildConfig.DEBUG && isPair) android.util.Log.d("PairStatus", e.javaClass.simpleName)
                         handler.post { call.reject(e.javaClass.simpleName) }
                     }
                     override fun onResponse(c: Call, response: Response) {
-                        if (BuildConfig.DEBUG && isPair) android.util.Log.d("PairStatus", "Pair HTTP " + response.code)
                         try {
                             val result = response.use {
                                 val data = if (it.isSuccessful) it.peekBody(16384L).string() else ""

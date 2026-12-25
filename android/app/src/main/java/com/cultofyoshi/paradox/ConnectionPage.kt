@@ -48,6 +48,8 @@ internal fun showConnectionPage(activity: Activity, code: String, invite: Boolea
             cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
         }
         setBackgroundColor(paper)
+        isSaveEnabled = false
+        if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         isLongClickable = false
         setOnLongClickListener { true }
     }

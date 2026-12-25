@@ -31,8 +31,8 @@ android {
         applicationId = "com.cultofyoshi.paradox"
         minSdk = 23
         targetSdk = 36
-        versionCode = 30
-        versionName = "1.6.3"
+        versionCode = 31
+        versionName = "1.6.4"
         // The LeCodes SDK ships arm64-v8a + armeabi-v7a natives. A transitive dependency adds a
         // lone x86_64 library, which would make the package claim an ABI the engine can't load on.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -54,10 +54,14 @@ android {
 
     buildTypes {
         debug {
-            val debugReviewUrl = reviewUrl.ifEmpty { "http://127.0.0.1:8766/v2/argument-review" }
+            val debugReviewUrl = if (System.getenv("PARADOX_DEV_USB") == "1")
+                "http://127.0.0.1:8766/v2/argument-review" else reviewUrl
             buildConfigField("String", "REVIEW_URL", "\"$debugReviewUrl\"")
         }
         release {
+            isDebuggable = false
+            buildConfigField("String", "REVIEW_URL", "\"\"")
+            buildConfigField("String", "PAIR_HOST", "\"\"")
             // R8 (shrink + optimize + obfuscate). The SDK AAR carries the keep rules its JNI
             // bindings need; app-local rules go in proguard-rules.pro. app.json
             // android.minify: false turns it off (sync restamps these two values).

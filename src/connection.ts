@@ -26,6 +26,7 @@ export async function reviewFetch(url: string, method: "POST" | "GET", headers: 
     const result = JSON.parse(await service.call("send", url, headers.Authorization ?? "", body ?? ""))
     return { status: result.status as number, json: () => JSON.parse(result.data) }
   }
+  if (headers.Authorization?.startsWith("Bearer px2-")) throw Error("unavailable")
   return fetch(url, { method, headers, ...(body ? { body } : {}) })
 }
 
@@ -146,9 +147,36 @@ export function parsePairing(value: string) {
   }
 }
 
+// Android 1.6.4 stores only an origin-bound encrypted token. The native bridge
+// opens it for the original destination or a user-requested secure QR dialog.
+const sealed = /^px2-([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.[a-zA-Z0-9+/]{102}==$/
+let migrating = false
+function canSeal() {
+  return typeof Service !== "undefined" && typeof Service.isSupported === "function" && Service.isSupported("paradox.pairing")
+}
+async function protect(code: string): Promise<string> {
+  const vault = Service("paradox.pairing")
+  try {
+    const wrapped = await vault.call("seal", code)
+    if (typeof wrapped !== "string" || !sealed.test(wrapped)) throw Error("unavailable")
+    return wrapped
+  } finally { vault.close() }
+}
+
 export function pairedServer() {
   try {
-    return parsePairing(localStorage.getItem(key) ?? "")
+    const stored = localStorage.getItem(key) ?? ""
+    const wrapped = sealed.exec(stored)
+    if (wrapped) return canSeal() ? {endpoint: "https://" + wrapped[1] + ".trycloudflare.com/v2/argument-review", token:stored} : null
+    const legacy = parsePairing(stored)
+    if (legacy && !migrating && canSeal()) {
+      migrating = true
+      void protect(stored.trim()).then(value => {
+        if (localStorage.getItem(key) === stored) localStorage.setItem(key, value)
+      }).catch(() => { /* Keep the existing connection on migration failure. */ })
+        .finally(() => { migrating = false })
+    }
+    return legacy
   } catch {
     return null
   }
@@ -158,7 +186,7 @@ export async function openPairingPage() {
   const page = Service("paradox.connectionPage")
   try {
     const saved = localStorage.getItem(key) ?? ""
-    await page.call("open", parsePairing(saved) ? saved.trim() : "",...appearance())
+    await page.call("open", parsePairing(saved) || sealed.test(saved) ? saved.trim() : "",...appearance())
   } finally { page.close() }
 }
 
@@ -169,11 +197,12 @@ export function forgetPairing() {
   } catch { return false }
 }
 
-function savePairing(code: string) {
+async function savePairing(code: string) {
     try {
-      localStorage.setItem(key, code.trim())
+      const stored = canSeal() ? await protect(code.trim()) : code.trim()
+      localStorage.setItem(key, stored)
       selectProvider(false)
-      if (localStorage.getItem(key) !== code.trim()) return "Не удалось сохранить подключение."
+      if (localStorage.getItem(key) !== stored) return "Не удалось сохранить подключение."
     } catch { return "На устройстве не удалось сохранить код." }
     return ""
 }

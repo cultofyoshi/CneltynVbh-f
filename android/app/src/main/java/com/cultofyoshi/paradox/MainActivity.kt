@@ -18,6 +18,7 @@ import io.letary.lecodes.runtime.LeCodesRuntime
 
 class MainActivity : AppCompatActivity() {
 
+    internal lateinit var guard: AppLock
     lateinit var viewModel: AppViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,20 +29,16 @@ class MainActivity : AppCompatActivity() {
         // applicationContext has no Activity theme and causes InputView ThemeUtils errors.
         setContentView(LeCodesView(engine = viewModel.engine, context = this))
 
-        viewModel.engine.setLanguage(resources.configuration.locales[0]?.language ?: "en")
+        guard = AppLock(this)
+        @Suppress("DEPRECATION")
+        viewModel.engine.setLanguage(resources.configuration.locale.language)
 
         // Plugins BEFORE the engine runs the bundle — app code resolves plugin factories at
         // synchronous top level.
         LeCodesRuntime.registerBundledPlugins(viewModel.engine, applicationContext)
 
-        // A cold start from a notification tap parks its payload BEFORE the engine boots (inert
-        // without the push plugin). Only on a fresh creation — a recreation must not re-park.
-        if (savedInstanceState == null) {
-            LeCodesRuntime.onActivityLaunch(intent)
-        }
-
-        // BEFORE onActivityCreate: the bundle reads the launch link synchronously at boot.
-        viewModel.engine.setLaunchUrl(intent.data?.toString())
+        // Never forward arbitrary extras, URLs or repeated launch tickets to the SDK.
+        if (savedInstanceState == null) guard.invitation(intent)
 
         viewModel.onActivityCreate(this)
         // System back is wired inside engine.attach() (SDK >= 1.2.0): widget → destination →
@@ -57,7 +54,8 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("System document picker result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
-        if(requestCode==1630) viewModel.backups.picked(if(resultCode==RESULT_OK)data?.data else null)
+        if(requestCode==AppLock.CREDENTIAL) guard.credentialResult(resultCode==RESULT_OK)
+        else if(requestCode==1630) viewModel.backups.picked(if(resultCode==RESULT_OK)data?.data else null)
         else super.onActivityResult(requestCode,resultCode,data)
     }
 
@@ -65,22 +63,29 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         LeCodesRuntime.setForeground(true)
         viewModel.engine.resume()
+        guard.resume()
     }
 
     override fun onPause() {
+        guard.pause()
         super.onPause()
         LeCodesRuntime.setForeground(false)
         viewModel.reading.stop()
         viewModel.engine.pause()
     }
 
-    // Warm deep link (the activity is singleTask). A consumed intent (a notification tap the
-    // push plugin routed) must SKIP the generic path — a same-project tap must not reload the
-    // running app through its own link.
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::guard.isInitialized) guard.touch()
+    }
+
+    override fun onDestroy() {
+        if (::guard.isInitialized) guard.close()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (LeCodesRuntime.onNewIntent(intent)) return
-        val url = intent.data?.toString() ?: return
-        viewModel.engine.emitUrl(url)
+        guard.invitation(intent)
     }
 }
