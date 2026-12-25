@@ -9,7 +9,8 @@ import io.letary.lecodes.LecodesEngine
 import io.letary.lecodes.services.Services
 
 // Keep the entire utterance on the device. Never fall back to a network voice.
-class ReadingService(private val app: Application, engine: LecodesEngine) {
+class ReadingService(private val app: Application, engine: LecodesEngine,
+                     private val offerSetup: (String?) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var speaker: TextToSpeech? = null
     private var resolve: ((String) -> Unit)? = null
@@ -36,9 +37,11 @@ class ReadingService(private val app: Application, engine: LecodesEngine) {
         serial++
         val callback = resolve
         resolve = null
+        val engineName = if (result == "missing") runCatching { speaker?.defaultEngine }.getOrNull() else null
         speaker?.shutdown()
         speaker = null
         callback?.invoke(result)
+        if (!closed && result == "missing" && callback != null) offerSetup(engineName)
     }
 
     fun stop() {
@@ -65,16 +68,19 @@ class ReadingService(private val app: Application, engine: LecodesEngine) {
                             it.locale.language == "ru" && !it.isNetworkConnectionRequired &&
                                 !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
                         }
-                        if (status != TextToSpeech.SUCCESS || voice == null ||
-                            tts.setVoice(voice) != TextToSpeech.SUCCESS) return@post finish(id, "missing")
+                        if (status != TextToSpeech.SUCCESS || voice == null) return@post finish(id, "missing")
+                        if (tts.setVoice(voice) != TextToSpeech.SUCCESS) return@post finish(id, "error")
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(key: String) {}
                             override fun onDone(key: String) { main.post { finish(id, "done") } }
-                            override fun onError(key: String) { main.post { finish(id, "missing") } }
+                            override fun onError(key: String) { main.post { finish(id, "error") } }
+                            override fun onError(key: String, errorCode: Int) {
+                                main.post { finish(id, if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) "missing" else "error") }
+                            }
                         })
                         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id.toString()) == TextToSpeech.ERROR)
-                            finish(id, "missing")
-                    } catch (_: Exception) { finish(id, "missing") }
+                            finish(id, "error")
+                    } catch (_: Exception) { finish(id, "error") }
                 }
             }
         } catch (_: Exception) { finish(id, "missing") }

@@ -8,7 +8,11 @@
 
 package com.cultofyoshi.paradox
 
+import android.app.AlertDialog
 import android.content.Intent
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
@@ -66,7 +70,37 @@ class MainActivity : AppCompatActivity() {
         guard.resume()
     }
 
+    private var voiceDialog: AlertDialog? = null
+
+    internal fun offerVoiceSetup(engineName: String?) {
+        if (!guard.available() || voiceDialog?.isShowing == true) return
+        voiceDialog = AlertDialog.Builder(this)
+            .setTitle("Скачать русский голос?")
+            .setMessage("Для чтения без интернета нужен русский голос. Выбери русский язык и скачай голос в настройках Android. Затем вернись и нажми «Прослушать» ещё раз.")
+            .setNegativeButton("Позже", null)
+            .setPositiveButton("Скачать голос") { _, _ ->
+                if (!guard.available()) return@setPositiveButton
+                val install = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                if (!engineName.isNullOrBlank()) install.setPackage(engineName)
+                for (target in listOf(install, Intent("com.android.settings.TTS_SETTINGS"),
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))) {
+                    try {
+                        startActivity(target)
+                        return@setPositiveButton
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        continue
+                    } catch (_: SecurityException) {
+                        continue
+                    }
+                }
+                Toast.makeText(this, "В настройках Android найди «Синтез речи» и установи русский голос.", Toast.LENGTH_LONG).show()
+            }
+            .show()
+    }
+
     override fun onPause() {
+        voiceDialog?.dismiss()
+        voiceDialog = null
         guard.pause()
         super.onPause()
         LeCodesRuntime.setForeground(false)

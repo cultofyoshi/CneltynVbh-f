@@ -20,7 +20,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val engine: LecodesEngine = LecodesEngine(application.applicationContext)
 
     internal val backups = BackupFiles()
-    val reading = ReadingService(application, engine)
+    val reading = ReadingService(application, engine) { engineName ->
+        (screen.get() as? MainActivity)?.offerVoiceSetup(engineName)
+    }
     private var screen = java.lang.ref.WeakReference<Activity>(null)
 
     init {

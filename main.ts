@@ -77,7 +77,9 @@ function listen(text:string){
     try{
       reader??=Service("paradox.read")
       const result=await reader.call("speak",text)
-      if(epoch===readEpoch&&result!=="done")issue.value="Нет доступного русского голоса. Установи офлайн-голос в настройках синтеза речи Android."
+      if(epoch===readEpoch&&result!=="done")issue.value=result==="missing"
+        ? "Нужен русский офлайн-голос. После установки нажми «Прослушать» ещё раз."
+        : "Не удалось прочитать текст. Проверь синтез речи Android и повтори попытку."
     }catch{if(epoch===readEpoch)issue.value="Не удалось начать чтение. Проверь синтез речи Android."}
     if(epoch===readEpoch)voiceText.value=""
   }
@@ -2369,7 +2371,7 @@ function myData(replace=false,notice=""){
   }
   openPage("my-data",[heading("Конфиденциальность и защита"),
     action("Блокировка и недавние приложения","app-security",async()=>{
-      if(!await securityControl("open"))msg.value="Системная защита доступна в Android-приложении 1.6.4."
+      if(!await securityControl("open"))msg.value="Системная защита доступна в Android-приложении с версии 1.6.4."
     }),
     caption("Блокировка ограничивает доступ к экрану. Для защиты файла копии используется отдельный пароль."),
     action("Скрывать личные мысли на главной · "+(hiddenHome()?"да":"нет"),"hide-home",()=>{
@@ -2435,7 +2437,7 @@ function openSettings(replace=false,warning=""){
       textBlock("Пройди историю","Выбирай действия героя. Следующая глава покажет, что изменилось. Для новых глав нужен ИИ."),
       textBlock("Вернись к записям","Во вкладке «История» ты найдёшь ответы и пройденные сюжеты. «Обо мне» показывает, как менялись твои решения.")
     ).style({gap:18})),transition)),
-    caption("PARADOX · Версия 1.6.4")
+    caption("PARADOX · Версия 1.6.5")
   ).style({gap:12}))
   if(replace)Router.replace(screen,transition)
   else Router.push(screen,transition)
