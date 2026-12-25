@@ -1,16 +1,16 @@
 # PARADOX
 
-## 1.6.4 · Конфиденциальность и защита · локальная проверка
+## Конфиденциальность и защита · Android 1.6.4 (31)
 
-В «Настройках» можно скрыть личные предложения и выбрать время блокировки через Android. В «Обсудить с ИИ» доступен приватный разговор без записи переписки на устройство. Выбранный сервер всё равно обрабатывает запрос. Обновление проверено поверх 1.6.3. Ссылка ниже пока ведёт на предыдущий опубликованный APK.
+**[Скачать PARADOX 1.6.4 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.4-debug/paradox-1.6.4-31-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.4-debug) · 11,17 МБ · Android 6.0+
+
+В «Настройках» можно скрыть личные предложения и выбрать время блокировки через Android. В «Обсудить с ИИ» доступен приватный разговор без записи переписки на устройство. Выбранный сервер всё равно обрабатывает запрос. Обновление проверено поверх 1.6.3. При обновлении установи APK поверх текущей версии с той же подписью.
 
 [Как защитить данные](PRIVACY.md) · [Что хранится](DATA_RETENTION.md) · [Проверки](SECURITY_TESTS.md) · [Сообщить о проблеме](SECURITY.md)
 
-## «Понимание» · Android 1.6.3 (30)
+## Как начать
 
-**[Скачать PARADOX 1.6.3 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.3-debug/paradox-1.6.3-30-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.3-debug) · 11,34 МБ · Android 6.0+
-
-Тестовая сборка для установки поверх 1.6.2 с той же подписью. В «Обсудить с ИИ» задай собственный вопрос и продолжи беседу позже. В «Обо мне» открой основание наблюдения и сравни свои ответы. Подбор на главной работает локально. В настройках можно отключить анализ и создать защищённую копию.
+В «Обсудить с ИИ» задай собственный вопрос и продолжи беседу позже. В «Обо мне» открой основание наблюдения и сравни свои ответы. Подбор на главной работает локально. В настройках можно отключить анализ и создать защищённую копию.
 
 [Снимки семи экранов](docs/screenshots/understanding/README.md) · [Как устроен подбор](PERSONALIZATION_REPORT.md) · [Память разговора](CONVERSATION_MEMORY.md) · [Перенос данных](DATA_BACKUP.md) · [Проверки](TASKS.md)
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | <img src="docs/screenshots/understanding/390-1-home.png" width="210" alt="Главная"> | <img src="docs/screenshots/understanding/390-1-talk.png" width="210" alt="Разговор"> | <img src="docs/screenshots/understanding/390-1-profile.png" width="210" alt="Обо мне"> |
 
-Защищённые резервные копии доступны с Android 8. [Предыдущая версия 1.6.2](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.2-debug)
+Защищённые резервные копии доступны с Android 8. [Предыдущая версия 1.6.3](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.3-debug)
 
 ## Последствия
 
@@ -73,20 +73,20 @@
 - **Диалог с ИИ.** Обсуди свой аргумент в несколько ходов, попроси пример или уточни позицию. Перед отправкой PARADOX показывает, какие данные получит сервер. По завершении диалога приложение возвращает тебя к твоему черновику.
 
 
-## Установка опубликованной 1.6.3 на Android
+## Установка опубликованной 1.6.4 на Android
 
-1. Скачай [PARADOX 1.6.3](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.3-debug/paradox-1.6.3-30-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
+1. Скачай [PARADOX 1.6.4](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.4-debug/paradox-1.6.4-31-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
 2. При обновлении установи APK поверх прежней сборки с той же подписью, чтобы сохранить ответы.
 3. Офлайн-дилеммы, эксперименты и история доступны сразу. Для облака открой «Настройки» → «Подключение ИИ» → «Облачный ИИ», подтверди передачу данных и введи приглашение. Передача личного контекста в диалог включается отдельно.
 
-Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 30` в сборке 1.6.3. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
+Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 31` в сборке 1.6.4. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
 
 <a id="ai"></a>
 ## Собственный сервер без USB
 
 **Если у тебя есть приглашение**, открой его на Android и нажми «Открыть PARADOX». Если браузер блокирует переход, вставь ссылку в «Настройки» → «Подключение ИИ» → «Собственный сервер». Приглашение действует 10 минут и подходит для одного входа. Подтверждай только знакомый сервер.
 
-**Если запускаешь свой сервер**, скачай [исходники 1.6.3](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.6.3-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.3-debug/paradox-1.6.3-30-debug.apk) в папку `dist` под именем `paradox-1.6.3-30-debug.apk`.
+**Если запускаешь свой сервер**, скачай [исходники 1.6.4](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.6.4-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.4-debug/paradox-1.6.4-31-debug.apk) в папку `dist` под именем `paradox-1.6.4-31-debug.apk`.
 
 1. Открой PowerShell в корне проекта. При первом запуске скачай модель командой `ollama pull gemma3:12b`.
 2. Выполни `./server/online.ps1`. Сервер запустится в фоне.
@@ -99,7 +99,7 @@
 
 ## Локальная отладка по USB
 
-Для локальной генерации и отмены запросов используй сервер той же версии, что и клиент. Для страницы подключения из ветки 1.6.3 положи paradox-1.6.3-30-debug.apk в dist. При смене адреса временного туннеля подключи телефон заново.
+Для локальной генерации и отмены запросов используй сервер той же версии, что и клиент. Для страницы подключения из ветки 1.6.4 положи paradox-1.6.4-31-debug.apk в dist. При смене адреса временного туннеля подключи телефон заново.
 
 В Ollama скачай модель `ollama pull gemma3:12b`. В корне репозитория запусти сервер на Node.js 24+.
 
