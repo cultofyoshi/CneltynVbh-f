@@ -1,5 +1,11 @@
 # PARADOX
 
+## 1.6.4 · Конфиденциальность и защита · локальная проверка
+
+В «Настройках» можно скрыть личные предложения и выбрать время блокировки через Android. В «Обсудить с ИИ» доступен приватный разговор без записи переписки на устройство. Выбранный сервер всё равно обрабатывает запрос. Обновление проверено поверх 1.6.3. Ссылка ниже пока ведёт на предыдущий опубликованный APK.
+
+[Как защитить данные](PRIVACY.md) · [Что хранится](DATA_RETENTION.md) · [Проверки](SECURITY_TESTS.md) · [Сообщить о проблеме](SECURITY.md)
+
 ## «Понимание» · Android 1.6.3 (30)
 
 **[Скачать PARADOX 1.6.3 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.3-debug/paradox-1.6.3-30-debug.apk)** · [Тестовый релиз](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.3-debug) · 11,34 МБ · Android 6.0+
