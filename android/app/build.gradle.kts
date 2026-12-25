@@ -85,6 +85,6 @@ kotlin {
 
 dependencies {
     implementation(project(":lecodes-runtime"))
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.6.0")
     // App-local native code deps go here — this file is yours after init.
 }
