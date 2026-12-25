@@ -4,7 +4,7 @@
   "private": true,
   "devDependencies": {
     "@napi-rs/canvas": "0.1.100",
-    "lecodes-cli": "2.0.3",
+    "lecodes-cli": "2.16.1",
     "lecodes-headless": "2.0.3",
     "lecodes-renderer": "1.2.0",
     "lecodes-sdk": "2.0.3",
