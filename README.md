@@ -4,11 +4,11 @@
 
 PARADOX помогает разобраться, почему ты так думаешь. Выбери позицию, попробуй защитить другую сторону и вернись к вопросу позже, чтобы сравнить свои доводы.
 
-**[Скачать APK 1.6.6 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.6-debug/paradox-1.6.6-33-debug.apk)** · Android 6.0+ · 11,17 МБ · [Тестовая сборка 33](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.6-debug)
+**[Скачать APK 1.6.7 для Android](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.7-debug/paradox-1.6.7-34-debug.apk)** · Android 6.0+ · 11,17 МБ · [Тестовая сборка 34](https://github.com/cultofyoshi/CneltynVbh-f/releases/tag/android-v1.6.7-debug)
 
 [Что нового](CHANGELOG.md) · [Установка](#install) · [Подключение ИИ](CLOUD_SETUP.md) · [Конфиденциальность](PRIVACY.md) · [Для разработчиков](#dev)
 
-Снимки ниже иллюстрируют разные версии интерфейса. Названия отдельных элементов могут отличаться в сборке 1.6.6.
+Снимки ниже иллюстрируют разные версии интерфейса. Названия отдельных элементов могут отличаться в сборке 1.6.7.
 
 | Главная | Разговор | Обо мне |
 |---|---|---|
@@ -24,9 +24,9 @@ PARADOX помогает разобраться, почему ты так дум
 
 [Семь экранов приложения](docs/screenshots/understanding/README.md) · [Персонализация](PERSONALIZATION_REPORT.md) · [Память разговора](CONVERSATION_MEMORY.md)
 
-## Что нового в 1.6.6
+## Что нового в 1.6.7
 
-В «Настройках» под кнопкой «Уменьшить движение» появилось пояснение. При включении точки ожидания остаются неподвижными, пока ИИ создаёт вопрос или следующую главу. Текст проверен на Samsung Galaxy S20 FE.
+В «Настройках» внутри плитки «Уменьшить движение» есть пояснение мелким шрифтом. При включении точки ожидания остаются неподвижными, пока ИИ создаёт вопрос или следующую главу. Текст проверен на Samsung Galaxy S20 FE.
 
 ## Установка русского голоса с версии 1.6.5
 
@@ -94,16 +94,16 @@ PARADOX использует установленный русский голо�
 
 ## Установка на Android
 
-1. Скачай [PARADOX 1.6.6](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.6-debug/paradox-1.6.6-33-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
+1. Скачай [PARADOX 1.6.7](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.7-debug/paradox-1.6.7-34-debug.apk) и открой APK на телефоне. В BlueStacks выбери «Установить APK».
 2. При обновлении установи APK поверх прежней сборки с той же подписью, чтобы сохранить ответы.
 3. Готовые вопросы доступны сразу. Записи появятся в «Истории» после прохождения. Для облака открой «Настройки» → «Подключение ИИ» → «Облачный ИИ», подтверди передачу данных и введи приглашение. Передача личного контекста в диалог включается отдельно.
 
-Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 33` в сборке 1.6.6. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
+Тестовый APK поддерживает Android 6.0 и новее. Пакет `com.cultofyoshi.paradox`, `versionCode 34` в сборке 1.6.7. Проект начался на хакатоне LeCodes 48. В Android-сборке используются TypeScript и мобильный рантайм LeCodes SDK.
 
 <details>
-<summary>Проверить SHA-256 файла paradox-1.6.6-33-debug.apk</summary>
+<summary>Проверить SHA-256 файла paradox-1.6.7-34-debug.apk</summary>
 
-`a45b53411de79ff514bf2205747ce6c3cda468177fb7d5a97db8c870a4cf35c8`
+`2e198eb04019e7530d1f84f8755fa566ba35ca2b4d2f7e245daf89a585d502ae`
 
 </details>
 
@@ -113,7 +113,7 @@ PARADOX использует установленный русский голо�
 
 **Если у тебя есть приглашение**, открой его на Android и нажми «Открыть PARADOX». Если браузер блокирует переход, вставь ссылку в «Настройки» → «Подключение ИИ» → «Собственный сервер». Приглашение действует 10 минут и подходит для одного входа. Подтверждай только знакомый сервер.
 
-**Если запускаешь свой сервер**, скачай [исходники 1.6.6](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.6.6-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.6-debug/paradox-1.6.6-33-debug.apk) в папку `dist` под именем `paradox-1.6.6-33-debug.apk`.
+**Если запускаешь свой сервер**, скачай [исходники 1.6.7](https://github.com/cultofyoshi/CneltynVbh-f/archive/refs/tags/android-v1.6.7-debug.zip). На компьютере с Windows понадобятся PowerShell 7, Node.js 24+, запущенная Ollama и cloudflared в PATH или в `%LOCALAPPDATA%\ParadoxOnline`. Для установки со страницы приглашения положи [APK](https://github.com/cultofyoshi/CneltynVbh-f/releases/download/android-v1.6.7-debug/paradox-1.6.7-34-debug.apk) в папку `dist` под именем `paradox-1.6.7-34-debug.apk`.
 
 1. Открой PowerShell в корне проекта. При первом запуске скачай модель командой `ollama pull gemma3:12b`.
 2. Выполни `./server/online.ps1`. Сервер запустится в фоне.

@@ -2424,8 +2424,9 @@ function openSettings(replace=false,warning=""){
     option("Светлая тема","day",prefs.mode==="day",()=>apply({mode:"day"})),
     option("Тёмная тема","night",prefs.mode==="night",()=>apply({mode:"night"})),
     ...(platformReading?[option("Как на устройстве","system",prefs.mode==="system",()=>apply({mode:"system"}))]:[]),
-    option("Уменьшить движение","motion",prefs.reduce,()=>apply({reduce:!prefs.reduce})),
-    caption("Точки ожидания перестанут двигаться, пока ИИ создаёт вопрос или следующую главу."),
+    action(infoCard((prefs.reduce?"Выбрано · ":"")+"Уменьшить движение",
+      caption("Останавливает анимацию ожидания, пока ИИ создаёт вопрос или следующую главу.")),
+      "motion",()=>apply({reduce:!prefs.reduce})).style({bgColor:prefs.reduce?softAccent:surfaceColor,borderColor:prefs.reduce?accentText:lineColor}),
     section("Искусственный интеллект"),
     action(infoCard("Подключение ИИ",caption(connectionLabel())),"settings-ai",openConnection),
     section("Конфиденциальность"),
@@ -2438,7 +2439,7 @@ function openSettings(replace=false,warning=""){
       textBlock("Пройди историю","Выбирай действия героя. Следующая глава покажет, что изменилось. Для новых глав нужен ИИ."),
       textBlock("Вернись к записям","Во вкладке «История» ты найдёшь ответы и пройденные сюжеты. «Обо мне» показывает, как менялись твои решения.")
     ).style({gap:18})),transition)),
-    caption("PARADOX · Версия 1.6.6")
+    caption("PARADOX · Версия 1.6.7")
   ).style({gap:12}))
   if(replace)Router.replace(screen,transition)
   else Router.push(screen,transition)
