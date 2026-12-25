@@ -2425,6 +2425,7 @@ function openSettings(replace=false,warning=""){
     option("Тёмная тема","night",prefs.mode==="night",()=>apply({mode:"night"})),
     ...(platformReading?[option("Как на устройстве","system",prefs.mode==="system",()=>apply({mode:"system"}))]:[]),
     option("Уменьшить движение","motion",prefs.reduce,()=>apply({reduce:!prefs.reduce})),
+    caption("Точки ожидания перестанут двигаться, пока ИИ создаёт вопрос или следующую главу."),
     section("Искусственный интеллект"),
     action(infoCard("Подключение ИИ",caption(connectionLabel())),"settings-ai",openConnection),
     section("Конфиденциальность"),
