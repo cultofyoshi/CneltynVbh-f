@@ -2438,7 +2438,7 @@ function openSettings(replace=false,warning=""){
       textBlock("Пройди историю","Выбирай действия героя. Следующая глава покажет, что изменилось. Для новых глав нужен ИИ."),
       textBlock("Вернись к записям","Во вкладке «История» ты найдёшь ответы и пройденные сюжеты. «Обо мне» показывает, как менялись твои решения.")
     ).style({gap:18})),transition)),
-    caption("PARADOX · Версия 1.6.5")
+    caption("PARADOX · Версия 1.6.6")
   ).style({gap:12}))
   if(replace)Router.replace(screen,transition)
   else Router.push(screen,transition)
